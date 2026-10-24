@@ -95,20 +95,116 @@ input[type="text"]:focus {
 }
 
 /* =========================================================
+   ANIMATIONS
+   ========================================================= */
+
+@keyframes starfieldScroll {
+  0% {
+    background-position:
+      0 0,
+      0 0,
+      0 0,
+      0 0,
+      0 0,
+      center center;
+  }
+  100% {
+    background-position:
+      0 600px,
+      0 660px,
+      0 600px,
+      0 520px,
+      0 700px,
+      center center;
+  }
+}
+
+@keyframes float {
+  0%, 100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-10px);
+  }
+}
+
+@keyframes neon-pulse {
+  0%, 100% {
+    text-shadow:
+      0 0 8px rgba(0, 240, 255, 0.6),
+      0 0 16px rgba(0, 240, 255, 0.4),
+      0 0 32px rgba(79, 109, 240, 0.5),
+      0 0 64px rgba(79, 109, 240, 0.2);
+    color: #e0f4ff;
+  }
+  50% {
+    text-shadow:
+      0 0 14px rgba(0, 240, 255, 0.9),
+      0 0 28px rgba(0, 240, 255, 0.7),
+      0 0 48px rgba(79, 109, 240, 0.8),
+      0 0 85px rgba(0, 240, 255, 0.45),
+      0 0 115px rgba(79, 109, 240, 0.3);
+    color: #ffffff;
+  }
+}
+
+@keyframes slideUpFade {
+  0% {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* =========================================================
    MENU
    ========================================================= */
 
 #screen-menu {
+  position: absolute;
+  inset: 0;
   align-items: center;
   justify-content: center;
   flex-direction: column;
-  gap: 24px;
-  background:
-    radial-gradient(
-      circle at 50% 20%,
-      #1b2340 0%,
-      #05070d 70%
-    );
+  gap: 28px;
+  overflow: hidden;
+  background-color: #03050a;
+  background-image:
+    /* Layer 1: Small distant white stars (150px tile) */
+    radial-gradient(1px 1px at 20px 30px, #ffffff, transparent 1px),
+    /* Layer 2: Medium twinkling stars (220px tile) */
+    radial-gradient(1.5px 1.5px at 70px 110px, #a5b4fc, transparent 1.5px),
+    /* Layer 3: Glowing cyan stars (300px tile) */
+    radial-gradient(2px 2px at 140px 60px, #00f0ff, transparent 2px),
+    /* Layer 4: Distant blue nebulae stars (260px tile) */
+    radial-gradient(1.5px 1.5px at 190px 240px, #38bdf8, transparent 1.5px),
+    /* Layer 5: Bright focal stars (350px tile) */
+    radial-gradient(2.5px 2.5px at 280px 180px, #ffffff, transparent 2.5px),
+    /* Base Layer: Deep space gradient with soft nebula */
+    radial-gradient(ellipse at 50% 25%, #151d3b 0%, #070a14 60%, #030408 100%);
+  background-size:
+    150px 150px,
+    220px 220px,
+    300px 300px,
+    260px 260px,
+    350px 350px,
+    100% 100%;
+  background-repeat:
+    repeat,
+    repeat,
+    repeat,
+    repeat,
+    repeat,
+    no-repeat;
+  animation: starfieldScroll 60s linear infinite;
+}
+
+#screen-menu > * {
+  position: relative;
+  z-index: 1;
 }
 
 .title {
@@ -119,11 +215,39 @@ input[type="text"]:focus {
   text-shadow: 0 0 24px rgba(124, 148, 255, 0.5);
 }
 
+#screen-menu .title,
+h1.title {
+  margin: 0;
+  font-size: 48px;
+  font-weight: 900;
+  letter-spacing: 5px;
+  color: #cbebff;
+  text-align: center;
+  animation:
+    float 4s ease-in-out infinite,
+    neon-pulse 3s ease-in-out infinite;
+}
+
 .menu-buttons {
   display: flex;
   flex-direction: column;
   gap: 12px;
   width: 260px;
+  animation: float 4s ease-in-out infinite 0.5s;
+}
+
+.menu-buttons button {
+  opacity: 0;
+  animation: slideUpFade 0.6s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.menu-buttons button:hover {
+  transform: translateY(-2px) !important;
+  box-shadow: 0 4px 18px rgba(79, 109, 240, 0.4);
+}
+
+.menu-buttons button:active {
+  transform: scale(0.97) !important;
 }
 
 .menu-error {
@@ -834,6 +958,7 @@ input[type="text"]:focus {
 }
 
 @media (max-width: 500px) {
+  #screen-menu .title,
   .title {
     font-size: 32px;
     letter-spacing: 2px;
