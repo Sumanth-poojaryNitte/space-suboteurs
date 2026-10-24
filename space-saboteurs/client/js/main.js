@@ -117,7 +117,7 @@ let gameLoopStarted = false;
 let socketEventsWired = false;
 let rendererResizeAttached = false;
 
-let lastObservedPhase = null;
+let lastObservedPhase = "LOBBY";
 
 
 // =====================================================================
@@ -147,12 +147,16 @@ function showScreen(id) {
     .querySelectorAll(".screen")
     .forEach((screen) => {
       screen.classList.remove("active");
+      screen.classList.add("hidden");
+      screen.style.display = "none";
     });
 
   const screen = el(id);
 
   if (screen) {
+    screen.classList.remove("hidden");
     screen.classList.add("active");
+    screen.style.display = "flex";
   }
 }
 
@@ -471,6 +475,7 @@ function describeError(code) {
 function onJoinedRoom(res) {
   net.roomId = res.roomId;
   net.playerId = res.playerId;
+  lastObservedPhase = "LOBBY";
 
   localStorage.setItem(
     `ss_reconnect_${res.roomId}`,
@@ -1123,6 +1128,10 @@ if (el("btn-leave-lobby")) {
         "leave_room",
         {}
       );
+
+      net.roomId = null;
+      net.playerId = null;
+      lastObservedPhase = "LOBBY";
 
       stopCamera();
       resetCameraState();
@@ -2211,6 +2220,11 @@ function resetCameraState() {
 // =====================================================================
 
 function resetGameStateForLobby() {
+  // Prevent routing to lobby screen if the client is not currently in an active room
+  if (!net.roomId) {
+    return;
+  }
+
   stopCamera();
 
   resetCameraState();
@@ -4087,6 +4101,11 @@ function beginPlayingSetup() {
 
 setInterval(
   () => {
+    // Only monitor phase transitions when inside an active room
+    if (!net.roomId) {
+      return;
+    }
+
     const phase =
       net.phase;
 
@@ -4165,8 +4184,14 @@ function prepareCameraCanvases() {
 
 
 // =====================================================================
-// DOM READY
+// DOM READY & INITIAL VIEW
 // =====================================================================
+
+function initApp() {
+  prepareCameraCanvases();
+  // Explicitly ensure the initial view manager function renders the Main Menu screen container on load.
+  showScreen("screen-menu");
+}
 
 if (
   document.readyState ===
@@ -4174,14 +4199,17 @@ if (
 ) {
   document.addEventListener(
     "DOMContentLoaded",
-    prepareCameraCanvases,
+    initApp,
     {
       once: true,
     }
   );
 } else {
-  prepareCameraCanvases();
+  initApp();
 }
+
+// Initial view manager call on startup
+showScreen("screen-menu");
 
 
 // =====================================================================

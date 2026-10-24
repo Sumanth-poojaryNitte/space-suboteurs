@@ -1,12 +1,18 @@
 // Thin wrapper around the Socket.IO client. Loaded via CDN script tag in
 // index.html (window.io), so this file just wires it up and exposes a
 // small promise-based emit() helper for ack-based calls.
+//
+// NOTE: Sockets and room events are never initialized or emitted automatically
+// on startup/import. Connection and room actions (create, join, quick play)
+// must be explicitly triggered by user UI interactions.
 
 export class SocketClient {
   constructor(url) {
     this.url = url;
     this.socket = null;
     this.listeners = new Map();
+    // Do not check localStorage, sessionStorage, or URL query/hash parameters
+    // on initialization to prevent automatic room joins or reconnects.
   }
 
   connect() {
