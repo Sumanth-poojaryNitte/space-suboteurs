@@ -1,16 +1,35 @@
 # Space Saboteurs
 
-A real online multiplayer social-deduction game, controlled by webcam hand
-gestures. Server-authoritative Node/Express/Socket.IO backend; vanilla
-JS + Canvas frontend with MediaPipe Hands for local gesture tracking.
+A real online multiplayer social-deduction game, featuring both **Mobile Touch Controls** (virtual joystick & ergonomic action cluster) and **Webcam Hand Gestures** (MediaPipe Hands). Server-authoritative Node/Express/Socket.IO backend; vanilla JS + Canvas frontend.
 
-Original game — not a copy of any existing title's characters, UI, map,
-sounds, or branding.
+Original game — not a copy of any existing title's characters, UI, map, sounds, or branding.
+
+## Control Modes
+
+Players can select their preferred input method from the Main Menu, the Camera Calibration screen, or the in-game Mission Controls (Pause) menu:
+
+1. **Mobile Touch Controls (Default on mobile devices)**:
+   - Dynamic/Floating Virtual Joystick for left-thumb smooth movement with radial dead zone and cubic speed curve.
+   - Ergonomic Action Cluster for right thumb (`USE`/`REPAIR`, `KILL`, `REPORT`, `SABOTAGE`, `MEETING`).
+   - Zero-latency touch dispatch (eliminates mobile 300ms tap delay and prevents ghost clicks).
+   - Multi-touch isolation: moving and tapping buttons simultaneously works without interference.
+   - In-game Mission Controls (`⏸`) menu to toggle floating joystick, haptics, sound, and switch modes on the fly.
+   - Does **not** require camera permissions or MediaPipe when Touch mode is active.
+
+2. **Hand-Gesture Controls (Webcam)**:
+   - MediaPipe Hands local tracking (100% private in browser).
+   - Interactive camera calibration overlay with hand landmark visualization.
+   - Steer player by drifting open palm relative to neutral zone.
+
+3. **Desktop Keyboard Controls**:
+   - Standard WASD or Arrow Keys for movement.
+   - Space/Enter/Click for actions, E to repair sabotage.
 
 ## What's real here vs. what's a known v1 limitation
 
 **Real:**
 - Actual Socket.IO rooms with room codes, lobby, ready/start, quick play matchmaking
+- Full mobile touchscreen support (virtual joystick + touch buttons + haptics) alongside preserved hand gestures
 - Server-authoritative movement, collision, tasks, kill, report, meetings, voting, sabotage, win conditions — the server never trusts client-sent positions or outcomes
 - Client-side interpolation for smooth remote-player movement (no teleporting)
 - Real webcam hand-gesture movement via MediaPipe Hands, 100% local — no video ever leaves the browser, only an {x,y} movement vector goes to the server
@@ -90,15 +109,16 @@ python3 -m http.server 3000
 2. Open `http://localhost:3000` in **Browser 1**. Click **CREATE GAME**, enter a name, copy the room code.
 3. Open `http://localhost:3000` in **Browser 2** (or an incognito window). Click **JOIN GAME**, enter the room code and a different name.
 4. Confirm both browsers show both players in the lobby player list.
-5. In Browser 1 (host), click **START GAME**. Both browsers should hit hand-control calibration (or click **USE KEYBOARD INSTEAD** to skip camera for a quick test).
-6. Move in Browser 1 (hand or WASD) — confirm Browser 2 sees that player move smoothly, with no teleporting.
+5. In Browser 1 (host), click **START GAME**. If Touch Mode or Keyboard Mode was selected, players jump straight into gameplay without camera overhead. If Gesture mode is selected, the calibration screen appears (or click **USE TOUCH CONTROLS** / **USE KEYBOARD INSTEAD** to switch).
+6. Move in Browser 1 (Virtual Joystick, hand gestures, or WASD) — confirm Browser 2 sees that player move smoothly, with no teleporting.
 7. Repeat moving from Browser 2, confirm Browser 1 sees it.
 8. With 4 players minimum required to start a full round (imposters/tasks/etc.), open two more tabs/browsers, join the same room code, and re-test:
    - task completion (`USE` near a yellow task marker)
    - kill (imposter only, `KILL` button near a target)
    - report (`REPORT` / `USE` near a body)
-   - meeting + voting + chat
-   - sabotage (`SABOTAGE` button, imposter only) and repair (`E` while standing in the required room)
+   - meeting + voting + chat (touch-friendly vote cards and chat)
+   - sabotage (`SABOTAGE` button, imposter only) and repair (walk into required room and press `USE` / `REPAIR` or `E`)
+   - pause menu (`⏸` button) to adjust settings, toggle haptics/sound, or switch control modes on the fly
    - win/lose screen, **PLAY AGAIN** returning everyone to the lobby
 
 ## Manual test checklist
@@ -110,10 +130,13 @@ python3 -m http.server 3000
 - [ ] room code system works, 4-10 players supported
 - [ ] lobby shows all connected players in real time
 - [ ] host can change settings and start the game
+- [ ] mobile touch controls work smoothly (virtual joystick, thumb buttons, pause menu) without camera access
 - [ ] hand gesture calibration works; keyboard fallback works
-- [ ] gesture movement is smooth (dead zone + smoothing prevent jitter)
+- [ ] switching between touch, gesture, and keyboard modes works cleanly
+- [ ] gesture and touch movement are smooth (dead zone + smoothing prevent jitter)
 - [ ] remote players interpolate smoothly, no teleporting
 - [ ] task completion, kill, report, meeting, voting, sabotage, repair, death, and win conditions all synchronize across every connected browser
+- [ ] multitouch works reliably (player can move with joystick while tapping actions)
 - [ ] disconnect/reconnect works without crashing the match
 - [ ] host migration works if the host disconnects
 - [ ] no console errors, no server crashes, no dead buttons

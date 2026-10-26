@@ -6,7 +6,7 @@
 
   <meta
     name="viewport"
-    content="width=device-width, initial-scale=1.0"
+    content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
   />
 
   <title>Space Saboteurs</title>
@@ -271,6 +271,21 @@
   <h1 class="title">
     SPACE SABOTEURS
   </h1>
+
+  <div class="control-mode-selector-wrap">
+    <div class="control-mode-label">CONTROL MODE</div>
+    <div class="control-mode-toggle" id="menu-control-mode-toggle">
+      <button type="button" class="mode-pill active" data-mode="touch" id="btn-mode-touch">
+        <span class="pill-icon">📱</span> TOUCH
+      </button>
+      <button type="button" class="mode-pill" data-mode="gesture" id="btn-mode-gesture">
+        <span class="pill-icon">✋</span> GESTURE
+      </button>
+      <button type="button" class="mode-pill" data-mode="keyboard" id="btn-mode-keyboard">
+        <span class="pill-icon">⌨️</span> KEYS
+      </button>
+    </div>
+  </div>
 
   <div class="menu-buttons">
 
@@ -628,8 +643,8 @@
 
 
   <div
-    class="row"
-    style="gap:12px;"
+    class="row calibration-btn-row"
+    style="gap:12px; flex-wrap:wrap; justify-content:center;"
   >
 
     <button
@@ -637,6 +652,13 @@
       id="btn-calibrate"
     >
       CALIBRATE
+    </button>
+
+    <button
+      id="btn-use-touch"
+      class="accent"
+    >
+      USE TOUCH CONTROLS
     </button>
 
     <button
@@ -681,6 +703,10 @@
   <!-- HUD -->
 
   <div id="hud-top">
+
+    <button id="btn-pause" class="btn-pause" title="Pause / Settings" aria-label="Pause Menu">
+      <span>⏸</span>
+    </button>
 
     <div
       id="connection-status"
@@ -812,6 +838,78 @@
     >
       MEETING
     </button>
+
+  </div>
+
+  <!-- TOUCH CONTROLS -->
+  <div id="touch-controls" style="display: none;"></div>
+
+</div>
+
+
+<!-- =========================================================
+     PAUSE / SETTINGS MODAL
+     ========================================================= -->
+
+<div
+  id="modal-pause"
+  class="modal-backdrop"
+  style="display:none;"
+>
+
+  <div class="modal pause-modal">
+
+    <h2>
+      MISSION CONTROLS
+    </h2>
+
+    <p style="font-size:12px; color:#7c94ff; margin:0 0 4px;">
+      Game is running in real time
+    </p>
+
+    <div class="pause-section">
+      <div class="pause-section-title">CONTROL MODE</div>
+      <div class="mode-toggle-group" id="pause-control-mode-group">
+        <button type="button" class="mode-btn" data-pause-mode="touch">
+          📱 TOUCH
+        </button>
+        <button type="button" class="mode-btn" data-pause-mode="gesture">
+          ✋ GESTURE
+        </button>
+        <button type="button" class="mode-btn" data-pause-mode="keyboard">
+          ⌨️ KEYS
+        </button>
+      </div>
+    </div>
+
+    <div class="pause-section" id="pause-touch-options">
+      <div class="pause-section-title">TOUCH SETTINGS</div>
+      <div class="pause-toggle-row">
+        <span>Floating Joystick</span>
+        <button type="button" id="btn-toggle-dynamic-joy" class="toggle-pill active">ON</button>
+      </div>
+      <div class="pause-toggle-row">
+        <span>Haptic Feedback</span>
+        <button type="button" id="btn-toggle-haptics" class="toggle-pill active">ON</button>
+      </div>
+    </div>
+
+    <div class="pause-section">
+      <div class="pause-section-title">AUDIO</div>
+      <div class="pause-toggle-row">
+        <span>Background Music</span>
+        <button type="button" id="btn-toggle-music" class="toggle-pill active">ON</button>
+      </div>
+    </div>
+
+    <div class="row" style="margin-top:8px; gap:8px;">
+      <button class="primary" id="btn-pause-resume" style="flex:1;">
+        RESUME
+      </button>
+      <button class="danger" id="btn-pause-leave" style="flex:1;">
+        LEAVE
+      </button>
+    </div>
 
   </div>
 

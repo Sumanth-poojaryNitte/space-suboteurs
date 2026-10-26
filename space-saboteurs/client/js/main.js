@@ -6,46 +6,48 @@ import { Renderer } from "./game/Renderer.js";
 import { Minimap } from "./ui/Minimap.js";
 import { SABOTAGE_ROOMS, roomAt } from "./game/MapData.js";
 import { AudioManager } from "./audio/AudioManager.js";
+import { TouchControls } from "./ui/TouchControls.js";
 
 // =====================================================================
 // SPACE SABOTEURS - MAIN
 // =====================================================================
 //
-// Camera pipeline:
+// Dual/Triple Input Pipeline:
+// 1. Mobile Touch Controls:
+//    TouchControls (Virtual Joystick + ergonomic Action buttons)
+//    ↓
+//    Normalized vector {x, y}
+//    ↓
+//    player_input → server
 //
-// Webcam
-//   ↓
-// HandTracker
-//   ↓
-// MediaPipe landmarks
-//   ↓
-// GestureController
-//   ↓
-// currentMovement
-//   ↓
-// player_input
-//   ↓
-// multiplayer server
+// 2. Hand Gesture Controls:
+//    Webcam → HandTracker → MediaPipe → GestureController → player_input
 //
-// IMPORTANT:
-// HandTracker receives ONE permanent onResults callback.
-// We do NOT replace handTracker.onResults after start().
-//
-// AUDIO:
-// Background music starts when the actual game screen starts.
-// Kill sound plays when a player_killed event is received.
-// Meeting buzzer starts when a meeting starts.
-// Meeting buzzer loops until the meeting closes.
+// 3. Desktop Keyboard Controls:
+//    WASD / Arrows → computeKeyboardVector() → player_input
 // =====================================================================
 
 
 // =====================================================================
-// SETUP
+// SETUP & NETWORK
 // =====================================================================
 
-const GAME_SERVER_URL =
-  (window.__ENV__ && window.__ENV__.GAME_SERVER_URL) ||
-  "http://localhost:3001";
+function getEffectiveGameServerUrl() {
+  const envUrl = window.__ENV__ && window.__ENV__.GAME_SERVER_URL;
+  if (envUrl && !envUrl.includes("localhost") && !envUrl.includes("127.0.0.1")) {
+    return envUrl;
+  }
+  if (typeof window !== "undefined" && window.location && window.location.hostname) {
+    const host = window.location.hostname;
+    if (host !== "localhost" && host !== "127.0.0.1") {
+      const proto = window.location.protocol || "http:";
+      return `${proto}//${host}:3001`;
+    }
+  }
+  return envUrl || "http://localhost:3001";
+}
+
+const GAME_SERVER_URL = getEffectiveGameServerUrl();
 
 const socketClient = new SocketClient(GAME_SERVER_URL);
 const net = new NetworkState();
@@ -66,13 +68,126 @@ const audioManager = new AudioManager();
 
 
 // =====================================================================
+// TOUCH CONTROLS
+// =====================================================================
+
+const touchControls = new TouchControls({
+  dynamicPosition: true,
+  haptics: true,
+});
+
+let isGamePaused = false;
+
+
+// =====================================================================
+// CONTROL MODE MANAGEMENT
+// =====================================================================
+
+function detectDefaultControlMode() {
+  try {
+    const saved = localStorage.getItem("ss_control_mode");
+    if (saved === "touch" || saved === "gesture" || saved === "keyboard") {
+      return saved;
+    }
+  } catch {}
+
+  const isTouchDevice =
+    (typeof window !== "undefined" && "ontouchstart" in window) ||
+    (typeof navigator !== "undefined" && navigator.maxTouchPoints > 0) ||
+    (typeof window !== "undefined" && window.innerWidth < 800);
+
+  return isTouchDevice ? "touch" : "gesture";
+}
+
+let controlMode = detectDefaultControlMode();
+let usingKeyboard = controlMode === "keyboard";
+
+function setControlMode(newMode, persist = true) {
+  if (newMode !== "touch" && newMode !== "gesture" && newMode !== "keyboard") {
+    return;
+  }
+
+  controlMode = newMode;
+  usingKeyboard = controlMode === "keyboard";
+
+  if (persist) {
+    try {
+      localStorage.setItem("ss_control_mode", controlMode);
+    } catch {}
+  }
+
+  console.log(`[Controls] Control mode set to: ${controlMode}`);
+  updateControlModeUI();
+
+  if (gameScreenEntered) {
+    applyControlModeToGame();
+  }
+}
+
+function updateControlModeUI() {
+  // Update main menu pills
+  document.querySelectorAll("#menu-control-mode-toggle .mode-pill").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.mode === controlMode);
+  });
+
+  // Update pause menu buttons
+  document.querySelectorAll("#pause-control-mode-group .mode-btn").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.pauseMode === controlMode);
+  });
+
+  // Toggle touch options visibility in pause menu
+  const touchOpts = el("pause-touch-options");
+  if (touchOpts) {
+    touchOpts.style.display = controlMode === "touch" ? "" : "none";
+  }
+}
+
+function applyControlModeToGame() {
+  if (!gameScreenEntered) return;
+
+  const cameraPanel = el("camera-panel");
+
+  if (controlMode === "touch") {
+    touchControls.show();
+    touchControls.setEnabled(true);
+    if (cameraPanel) cameraPanel.style.display = "none";
+    stopCamera();
+  } else if (controlMode === "gesture") {
+    touchControls.hide();
+    if (cameraPanel) cameraPanel.style.display = "";
+    if (!handTracker || !handTracker.isRunning()) {
+      startCameraForGestureMode();
+    }
+  } else if (controlMode === "keyboard") {
+    touchControls.hide();
+    if (cameraPanel) cameraPanel.style.display = "none";
+    stopCamera();
+  }
+}
+
+async function startCameraForGestureMode() {
+  try {
+    const video = el("game-video") || el("calibration-video");
+    if (!video) return;
+    if (!handTracker) {
+      handTracker = createHandTracker(video);
+    }
+    if (!handTracker.isRunning()) {
+      await handTracker.start();
+    }
+    await attachGameCamera();
+  } catch (err) {
+    console.warn("[Controls] Could not start gesture camera:", err);
+  }
+}
+
+
+// =====================================================================
 // GESTURE / CAMERA STATE
 // =====================================================================
 
 let handTracker = null;
 let gestureController = new GestureController();
-
-let usingKeyboard = false;
 
 let currentMovement = {
   x: 0,
@@ -2047,8 +2162,19 @@ if (el("btn-calibrate")) {
 
 
 // =====================================================================
-// KEYBOARD FALLBACK
+// CALIBRATION FALLBACK BUTTONS (TOUCH & KEYBOARD)
 // =====================================================================
+
+if (el("btn-use-touch")) {
+  el("btn-use-touch").onclick = () => {
+    console.log("[Game] Switching to touch control from calibration.");
+    setControlMode("touch");
+    currentMovement = { x: 0, y: 0 };
+    stopCamera();
+    calibrationStarted = true;
+    finishCalibration();
+  };
+}
 
 if (el("btn-use-keyboard")) {
   el("btn-use-keyboard").onclick =
@@ -2057,8 +2183,7 @@ if (el("btn-use-keyboard")) {
         "[Game] Switching to keyboard control."
       );
 
-      usingKeyboard =
-        true;
+      setControlMode("keyboard");
 
       currentMovement = {
         x: 0,
@@ -2228,6 +2353,10 @@ function resetGameStateForLobby() {
   stopCamera();
 
   resetCameraState();
+
+  touchControls.hide();
+  isGamePaused = false;
+  showModal("modal-pause", false);
 
   // Reset meeting vote.
   latestVoteTarget = null;
@@ -2409,26 +2538,22 @@ async function enterGameScreen() {
     return;
   }
 
-  if (
-    !usingKeyboard &&
-    !handTracker
-  ) {
-    console.warn(
-      "[Game] HandTracker is not ready."
-    );
+  if (controlMode === "gesture") {
+    if (!handTracker) {
+      console.warn(
+        "[Game] HandTracker is not ready for gesture mode."
+      );
 
-    return;
-  }
+      return;
+    }
 
-  if (
-    !usingKeyboard &&
-    !handTracker.isRunning()
-  ) {
-    console.warn(
-      "[Game] HandTracker exists but is not running."
-    );
+    if (!handTracker.isRunning()) {
+      console.warn(
+        "[Game] HandTracker exists but is not running."
+      );
 
-    return;
+      return;
+    }
   }
 
   gameScreenEntered =
@@ -2455,7 +2580,7 @@ async function enterGameScreen() {
       () => {
         renderer.resize();
 
-        if (!usingKeyboard) {
+        if (controlMode === "gesture") {
           resizeHandCanvas(
             el("game-video"),
             gameHandCanvas
@@ -2470,24 +2595,29 @@ async function enterGameScreen() {
     );
   }
 
-  if (!usingKeyboard) {
-    const cameraPanel =
-      el("camera-panel");
+  // Initialize and configure touch controls container
+  touchControls.init(el("touch-controls"));
 
+  const cameraPanel = el("camera-panel");
+
+  if (controlMode === "touch") {
+    touchControls.show();
+    touchControls.setEnabled(true);
     if (cameraPanel) {
-      cameraPanel.style.display =
-        "";
+      cameraPanel.style.display = "none";
     }
-
+  } else if (controlMode === "gesture") {
+    touchControls.hide();
+    if (cameraPanel) {
+      cameraPanel.style.display = "";
+    }
     await attachGameCamera();
-
   } else {
-
-    if (el("camera-panel")) {
-      el("camera-panel").style.display =
-        "none";
+    // keyboard
+    touchControls.hide();
+    if (cameraPanel) {
+      cameraPanel.style.display = "none";
     }
-
     currentMovement = {
       x: 0,
       y: 0,
@@ -2792,10 +2922,28 @@ function sendMovementInput() {
     return;
   }
 
-  const vector =
-    usingKeyboard
-      ? computeKeyboardVector()
-      : currentMovement;
+  if (isGamePaused) {
+    socketClient.emit(
+      "player_input",
+      {
+        x: 0,
+        y: 0,
+      }
+    );
+    return;
+  }
+
+  let vector = { x: 0, y: 0 };
+  if (controlMode === "touch") {
+    vector = touchControls.getMovementVector();
+    if (vector.x === 0 && vector.y === 0 && keysDown.size > 0) {
+      vector = computeKeyboardVector();
+    }
+  } else if (controlMode === "keyboard") {
+    vector = computeKeyboardVector();
+  } else {
+    vector = currentMovement;
+  }
 
   const x =
     Math.max(
@@ -2923,6 +3071,8 @@ function updateInteractPrompt() {
 
     window._nearestInteractable =
       null;
+    window._canRepairSabotage =
+      null;
 
     return;
   }
@@ -2944,26 +3094,39 @@ function updateInteractPrompt() {
   window._nearestInteractable =
     nearest;
 
-  if (!nearest) {
-    prompt.style.display =
-      "none";
-
-    return;
+  // Check if player is standing in a room that repairs active sabotage
+  window._canRepairSabotage = null;
+  if (net.sabotage) {
+    const currentRoom = roomAt(me.renderX, me.renderY);
+    const needed = SABOTAGE_ROOMS[net.sabotage.type] || [];
+    if (needed.includes(currentRoom)) {
+      window._canRepairSabotage = currentRoom;
+    }
   }
 
-  prompt.style.display =
-    "block";
+  if (nearest) {
+    prompt.style.display =
+      "block";
 
-  if (
-    nearest.type ===
-    "task"
-  ) {
+    if (
+      nearest.type ===
+      "task"
+    ) {
+      prompt.textContent =
+        `Press USE to: ${nearest.task.label}`;
+
+    } else {
+      prompt.textContent =
+        `Press USE to report ${nearest.body.victimName}'s body`;
+    }
+  } else if (window._canRepairSabotage) {
+    prompt.style.display =
+      "block";
     prompt.textContent =
-      `Press USE to: ${nearest.task.label}`;
-
+      `Press USE to repair ${net.sabotage.label || "sabotage"}`;
   } else {
-    prompt.textContent =
-      `Press USE to report ${nearest.body.victimName}'s body`;
+    prompt.style.display =
+      "none";
   }
 }
 
@@ -2982,21 +3145,21 @@ function updateActionBar() {
   if (el("btn-kill")) {
     el("btn-kill").style.display =
       role === "IMPOSTER"
-        ? "inline-block"
+        ? "inline-flex"
         : "none";
   }
 
   if (el("btn-sabotage")) {
     el("btn-sabotage").style.display =
       role === "IMPOSTER"
-        ? "inline-block"
+        ? "inline-flex"
         : "none";
   }
 
   if (el("btn-report")) {
     el("btn-report").style.display =
       net.bodies.length > 0
-        ? "inline-block"
+        ? "inline-flex"
         : "none";
   }
 
@@ -3010,10 +3173,12 @@ function updateActionBar() {
         net.privateState.killCooldownUntil
       ) || 0;
 
-    const onCooldown =
-      Date.now() <
+    const remainingMs =
       cooldownUntil -
-        net.serverTimeOffset;
+      net.serverTimeOffset -
+      Date.now();
+
+    const onCooldown = remainingMs > 0;
 
     const nearestTarget =
       findNearestKillTarget();
@@ -3022,15 +3187,23 @@ function updateActionBar() {
       onCooldown ||
       !nearestTarget;
 
-    el("btn-kill").textContent =
-      onCooldown
-        ? "KILL (CD)"
-        : "KILL";
+    if (onCooldown) {
+      const sec = Math.ceil(remainingMs / 1000);
+      el("btn-kill").textContent = `KILL (${sec}s)`;
+    } else {
+      el("btn-kill").textContent = "KILL";
+    }
   }
 
   if (el("btn-use")) {
-    el("btn-use").disabled =
-      !window._nearestInteractable;
+    const canUse = !!(window._nearestInteractable || window._canRepairSabotage);
+    el("btn-use").disabled = !canUse;
+
+    if (window._canRepairSabotage) {
+      el("btn-use").textContent = "REPAIR";
+    } else {
+      el("btn-use").textContent = "USE";
+    }
   }
 
   if (el("btn-report")) {
@@ -3095,135 +3268,205 @@ function findNearestKillTarget() {
 
 
 // =====================================================================
-// USE
+// ACTION HANDLERS
 // =====================================================================
 
-if (el("btn-use")) {
-  el("btn-use").onclick =
-    () => {
-      const nearest =
-        window._nearestInteractable;
-
-      if (!nearest) {
-        return;
+function handleUseAction() {
+  if (window._canRepairSabotage) {
+    socketClient.request(
+      "repair_sabotage",
+      {
+        room: window._canRepairSabotage,
       }
+    );
+    return;
+  }
 
-      if (
-        nearest.type ===
-        "task"
-      ) {
-        socketClient.request(
-          "complete_task",
-          {
-            taskId:
-              nearest.task.id,
-          }
-        );
+  const nearest =
+    window._nearestInteractable;
 
-      } else if (
-        nearest.type ===
-        "body"
-      ) {
-        socketClient.request(
-          "report_body",
-          {
-            bodyId:
-              nearest.body.id,
-          }
-        );
+  if (!nearest) {
+    return;
+  }
+
+  if (
+    nearest.type ===
+    "task"
+  ) {
+    socketClient.request(
+      "complete_task",
+      {
+        taskId:
+          nearest.task.id,
       }
-    };
+    );
+
+  } else if (
+    nearest.type ===
+    "body"
+  ) {
+    socketClient.request(
+      "report_body",
+      {
+        bodyId:
+          nearest.body.id,
+      }
+    );
+  }
 }
 
+function handleReportAction() {
+  const body =
+    net.bodies[0];
 
-// =====================================================================
-// REPORT
-// =====================================================================
+  if (!body) {
+    return;
+  }
+
+  socketClient.request(
+    "report_body",
+    {
+      bodyId:
+        body.id,
+    }
+  );
+}
+
+function handleKillAction() {
+  const target =
+    findNearestKillTarget();
+
+  if (!target) {
+    return;
+  }
+
+  socketClient.request(
+    "kill_request",
+    {
+      targetId:
+        target.id,
+    }
+  );
+}
+
+function handleMeetingAction() {
+  socketClient.request(
+    "emergency_meeting",
+    {}
+  );
+}
+
+function handleSabotageAction() {
+  showModal(
+    "modal-sabotage",
+    true
+  );
+}
+
+function handlePauseToggle() {
+  isGamePaused = !isGamePaused;
+  showModal("modal-pause", isGamePaused);
+  updateControlModeUI();
+}
+
+// Bind action buttons with both fast touch feedback and standard clicks
+if (el("btn-use")) {
+  touchControls.bindActionButton(el("btn-use"), handleUseAction);
+}
 
 if (el("btn-report")) {
-  el("btn-report").onclick =
-    () => {
-      const body =
-        net.bodies[0];
-
-      if (!body) {
-        return;
-      }
-
-      socketClient.request(
-        "report_body",
-        {
-          bodyId:
-            body.id,
-        }
-      );
-    };
+  touchControls.bindActionButton(el("btn-report"), handleReportAction);
 }
-
-
-// =====================================================================
-// KILL
-// =====================================================================
 
 if (el("btn-kill")) {
-  el("btn-kill").onclick =
-    () => {
-      const target =
-        findNearestKillTarget();
-
-      if (!target) {
-        return;
-      }
-
-      socketClient.request(
-        "kill_request",
-        {
-          targetId:
-            target.id,
-        }
-      );
-    };
+  touchControls.bindActionButton(el("btn-kill"), handleKillAction);
 }
-
-
-// =====================================================================
-// EMERGENCY MEETING
-// =====================================================================
 
 if (el("btn-meeting")) {
-  el("btn-meeting").onclick =
-    () => {
-      socketClient.request(
-        "emergency_meeting",
-        {}
-      );
-    };
+  touchControls.bindActionButton(el("btn-meeting"), handleMeetingAction);
 }
-
-
-// =====================================================================
-// SABOTAGE
-// =====================================================================
 
 if (el("btn-sabotage")) {
-  el("btn-sabotage").onclick =
-    () => {
-      showModal(
-        "modal-sabotage",
-        true
-      );
-    };
+  touchControls.bindActionButton(el("btn-sabotage"), handleSabotageAction);
 }
+
+if (el("btn-pause")) {
+  touchControls.bindActionButton(el("btn-pause"), handlePauseToggle);
+}
+
+if (el("btn-pause-resume")) {
+  touchControls.bindActionButton(el("btn-pause-resume"), () => {
+    isGamePaused = false;
+    showModal("modal-pause", false);
+  });
+}
+
+if (el("btn-pause-leave")) {
+  touchControls.bindActionButton(el("btn-pause-leave"), () => {
+    isGamePaused = false;
+    showModal("modal-pause", false);
+    socketClient.emit("leave_room");
+    resetGameStateForLobby();
+    showScreen("screen-menu");
+  });
+}
+
+// Pause menu mode buttons
+document.querySelectorAll("#pause-control-mode-group .mode-btn").forEach((btn) => {
+  btn.onclick = () => {
+    setControlMode(btn.dataset.pauseMode);
+  };
+});
+
+// Pause menu dynamic joystick toggle
+if (el("btn-toggle-dynamic-joy")) {
+  el("btn-toggle-dynamic-joy").onclick = () => {
+    const active = touchControls.options.dynamicPosition;
+    touchControls.setDynamicPosition(!active);
+    el("btn-toggle-dynamic-joy").classList.toggle("active", !active);
+    el("btn-toggle-dynamic-joy").textContent = !active ? "ON" : "OFF";
+  };
+}
+
+// Pause menu haptics toggle
+if (el("btn-toggle-haptics")) {
+  el("btn-toggle-haptics").onclick = () => {
+    touchControls.options.haptics = !touchControls.options.haptics;
+    el("btn-toggle-haptics").classList.toggle("active", touchControls.options.haptics);
+    el("btn-toggle-haptics").textContent = touchControls.options.haptics ? "ON" : "OFF";
+  };
+}
+
+// Pause menu music toggle
+if (el("btn-toggle-music")) {
+  el("btn-toggle-music").onclick = () => {
+    if (audioManager.started) {
+      audioManager.stopBackgroundMusic();
+      el("btn-toggle-music").classList.remove("active");
+      el("btn-toggle-music").textContent = "OFF";
+    } else {
+      audioManager.startBackgroundMusic();
+      el("btn-toggle-music").classList.add("active");
+      el("btn-toggle-music").textContent = "ON";
+    }
+  };
+}
+
+// Menu control mode pills
+document.querySelectorAll("#menu-control-mode-toggle .mode-pill").forEach((btn) => {
+  btn.onclick = () => {
+    setControlMode(btn.dataset.mode);
+  };
+});
 
 
 if (el("btn-sabotage-cancel")) {
-  el("btn-sabotage-cancel").onclick =
-    () => {
-      showModal(
-        "modal-sabotage",
-        false
-      );
-    };
+  touchControls.bindActionButton(el("btn-sabotage-cancel"), () => {
+    showModal(
+      "modal-sabotage",
+      false
+    );
+  });
 }
 
 
@@ -3233,21 +3476,20 @@ document
   )
   .forEach(
     (button) => {
-      button.onclick =
-        () => {
-          socketClient.request(
-            "start_sabotage",
-            {
-              type:
-                button.dataset.sab,
-            }
-          );
+      touchControls.bindActionButton(button, () => {
+        socketClient.request(
+          "start_sabotage",
+          {
+            type:
+              button.dataset.sab,
+          }
+        );
 
-          showModal(
-            "modal-sabotage",
-            false
-          );
-        };
+        showModal(
+          "modal-sabotage",
+          false
+        );
+      });
     }
   );
 
@@ -3456,6 +3698,12 @@ function showMeetingOverlay(show) {
     show
   );
 
+  if (show) {
+    touchControls.setEnabled(false);
+  } else if (controlMode === "touch" && gameScreenEntered) {
+    touchControls.setEnabled(true);
+  }
+
   // IMPORTANT:
   // Do not reset the vote while the meeting is open.
   //
@@ -3539,8 +3787,7 @@ function renderMeeting() {
       `;
 
       if (p.alive) {
-        card.onclick =
-          () => castVote(p.id);
+        touchControls.bindActionButton(card, () => castVote(p.id));
       }
 
       grid.appendChild(
@@ -3571,8 +3818,7 @@ function renderMeeting() {
   skipCard.innerHTML =
     "<span>SKIP VOTE</span>";
 
-  skipCard.onclick =
-    () => castVote("skip");
+  touchControls.bindActionButton(skipCard, () => castVote("skip"));
 
   grid.appendChild(
     skipCard
@@ -3790,6 +4036,8 @@ function showResults(results) {
   gameScreenEntered =
     false;
 
+  touchControls.hide();
+
   const overlay =
     el("results-overlay");
 
@@ -3907,6 +4155,10 @@ if (el("btn-play-again")) {
 
       resetCameraState();
 
+      touchControls.hide();
+      isGamePaused = false;
+      showModal("modal-pause", false);
+
       latestVoteTarget = null;
 
       audioManager.stopBackgroundMusic();
@@ -3935,6 +4187,10 @@ if (el("btn-return-lobby")) {
       stopCamera();
 
       resetCameraState();
+
+      touchControls.hide();
+      isGamePaused = false;
+      showModal("modal-pause", false);
 
       latestVoteTarget = null;
 
@@ -4088,10 +4344,19 @@ function beginPlayingSetup() {
   }
 
   console.log(
-    "[Game] Beginning PLAYING setup."
+    `[Game] Beginning PLAYING setup (control mode: ${controlMode}).`
   );
 
-  startCalibration();
+  if (controlMode === "touch") {
+    usingKeyboard = false;
+    finishCalibration();
+  } else if (controlMode === "keyboard") {
+    usingKeyboard = true;
+    finishCalibration();
+  } else {
+    usingKeyboard = false;
+    startCalibration();
+  }
 }
 
 
@@ -4189,6 +4454,7 @@ function prepareCameraCanvases() {
 
 function initApp() {
   prepareCameraCanvases();
+  updateControlModeUI();
   // Explicitly ensure the initial view manager function renders the Main Menu screen container on load.
   showScreen("screen-menu");
 }
