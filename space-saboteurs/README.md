@@ -36,12 +36,19 @@ Players can select their preferred input method from the Main Menu, the Camera C
 - Reconnect tokens + host migration on disconnect
 - Debug panel (F3), connection status indicator, server-time-based timers
 
-**Known v1 simplifications** (structured so you can extend them):
-- Task mini-games are simplified to "walk up, hold/click USE" rather than
-  bespoke mini-game UIs per task — `TASK_DEFINITIONS` in
-  `server/src/game/MapData.js` has a `type` field (`hold`/`sequence`) you
-  can hook richer mini-games into; the server only cares that
-  `complete_task` was called while in range.
+**Enhanced Task System & Interactive Minigames:**
+- All 8 station tasks feature unique, interactive, and entertaining sci-fi minigames:
+  1. **Reactor**: Oscilloscope Quantum Wave Resonance Synchronizer
+  2. **Electrical**: High-voltage Cyber-Conduit Wiring & Main Grid Breaker
+  3. **Medbay**: Biometric Hologram Scan & Cytological Bio-Spore Neutralization
+  4. **Security**: 4-Monitor CCTV Surveillance & Satellite Dish Decryption
+  5. **Navigation**: Celestial Waypoint Slingshot & Hyperdrive Throttle
+  6. **Communications**: Quantum Orbital Radar Scope & 360° Antenna Dish Alignment
+  7. **Storage**: Antimatter Plasma Transfer & Pressure Relief Balancing Valve
+  8. **Command / Admin**: Holographic ID Card Reader & 4-Digit Cyber Cipher Keypad
+- **Personal Scorecard**: Live HUD indicator tracking individual progress (e.g., `3/8`).
+- **Among Us-Style General Task Bar**: Top-center team progress bar that animates in real-time as crewmates complete tasks.
+- **Crewmate Win Condition**: Reaching 100% on the General Task Bar triggers immediate victory for all crewmates.
 - Collision is simple AABB room/corridor containment, not per-wall physics.
 - No vents/emergency-only cams — not requested in scope, but the
   `systems`-style split (kill/report/meeting/sabotage all live as methods
