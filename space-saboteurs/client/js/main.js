@@ -4,7 +4,9 @@ import { HandTracker } from "./gesture/HandTracker.js";
 import { GestureController } from "./gesture/GestureController.js";
 import { Renderer } from "./game/Renderer.js";
 import { Minimap } from "./ui/Minimap.js";
-import { SABOTAGE_ROOMS, roomAt } from "./game/MapData.js";
+import { SABOTAGE_ROOMS, TASKS, roomAt } from "./game/MapData.js";
+import { TaskAudio } from "./audio/TaskAudio.js";
+import { TaskMinigames } from "./tasks/TaskMinigames.js";
 import { AudioManager } from "./audio/AudioManager.js";
 import { TouchControls } from "./ui/TouchControls.js";
 
@@ -65,6 +67,14 @@ const minimap = new Minimap(
 // ---------------------------------------------------------------------
 
 const audioManager = new AudioManager();
+const taskAudio = new TaskAudio();
+const taskMinigames = new TaskMinigames({
+  audio: taskAudio,
+  onTaskComplete: (taskId) => {
+    socketClient.request("complete_task", { taskId });
+  },
+  onTaskClose: () => {},
+});
 
 
 // =====================================================================
@@ -807,7 +817,10 @@ function wireSocketEvents() {
 
   socketClient.on(
     "task_updated",
-    () => {
+    (data) => {
+      if (data?.progress) {
+        net.taskProgress = data.progress;
+      }
       updateHud();
     }
   );
@@ -850,6 +863,11 @@ function wireSocketEvents() {
   socketClient.on(
     "meeting_started",
     () => {
+
+      // Close any active task minigame
+      if (taskMinigames && taskMinigames.isOpen()) {
+        taskMinigames.close();
+      }
 
       // A meeting_started event represents a fresh meeting.
       latestVoteTarget = null;
@@ -2830,6 +2848,14 @@ window.addEventListener(
       key
     );
 
+    if (key === "e" || key === " ") {
+      const activeEl = document.activeElement;
+      const isInput = activeEl && (activeEl.tagName === "INPUT" || activeEl.tagName === "TEXTAREA");
+      if (!isInput && taskMinigames && !taskMinigames.isOpen()) {
+        handleUseAction();
+      }
+    }
+
     if (e.key === "F3") {
       e.preventDefault();
 
@@ -3016,6 +3042,18 @@ function gameLoop(now) {
   );
 
   updateInteractPrompt();
+
+  // Auto-close minigame if player walks away or dies
+  if (taskMinigames && taskMinigames.isOpen() && me) {
+    const activeTaskId = taskMinigames.getCurrentTaskId();
+    const activeTaskDef = TASKS.find((t) => t.id === activeTaskId);
+    if (activeTaskDef) {
+      const dist = Math.hypot(me.renderX - activeTaskDef.x, me.renderY - activeTaskDef.y);
+      if (dist > 120 || !me.alive) {
+        taskMinigames.close();
+      }
+    }
+  }
 
   updateActionBar();
 
@@ -3293,13 +3331,9 @@ function handleUseAction() {
     nearest.type ===
     "task"
   ) {
-    socketClient.request(
-      "complete_task",
-      {
-        taskId:
-          nearest.task.id,
-      }
-    );
+    if (taskMinigames) {
+      taskMinigames.open(nearest.task);
+    }
 
   } else if (
     nearest.type ===
@@ -3371,7 +3405,30 @@ function handlePauseToggle() {
 
 // Bind action buttons with both fast touch feedback and standard clicks
 if (el("btn-use")) {
-  touchControls.bindActionButton(el("btn-use"), handleUseAction);
+  // Canvas direct click / tap to interact with task
+if (canvas) {
+  canvas.addEventListener("pointerdown", () => {
+    if (taskMinigames && taskMinigames.isOpen()) return;
+    const nearest = window._nearestInteractable;
+    if (nearest && nearest.type === "task") {
+      taskMinigames.open(nearest.task);
+    }
+  });
+}
+
+// Host setting task count toggle in lobby
+if (el("setting-tasks-card")) {
+  el("setting-tasks-card").style.cursor = "pointer";
+  el("setting-tasks-card").onclick = () => {
+    if (net.hostId !== net.playerId) return;
+    const current = net.settings.taskCount ?? 8;
+    let next = current - 1;
+    if (next < 4) next = 8;
+    socketClient.request("update_settings", { taskCount: next });
+  };
+}
+
+touchControls.bindActionButton(el("btn-use"), handleUseAction);
 }
 
 if (el("btn-report")) {
@@ -3616,6 +3673,58 @@ window.addEventListener(
 // HUD
 // =====================================================================
 
+let checklistInitialized = false;
+function updateChecklistHud(localTasks, pDone, pTotal) {
+  const countEl = el("checklist-counter");
+  if (countEl) {
+    countEl.textContent = `(${pDone}/${pTotal})`;
+  }
+
+  const listEl = el("task-checklist-items");
+  if (!listEl) return;
+
+  if (!checklistInitialized) {
+    checklistInitialized = true;
+    const toggleBtn = el("btn-toggle-checklist");
+    const collapseBtn = el("btn-collapse-tasks");
+    const container = el("task-checklist-hud");
+    const handleToggle = () => {
+      if (container) {
+        container.classList.toggle("collapsed");
+        if (collapseBtn) {
+          collapseBtn.textContent = container.classList.contains("collapsed") ? "▸" : "▾";
+        }
+      }
+    };
+    if (toggleBtn) toggleBtn.onclick = handleToggle;
+  }
+
+  listEl.innerHTML = "";
+  if (!localTasks || localTasks.length === 0) {
+    const li = document.createElement("li");
+    li.className = "task-item-row";
+    li.innerHTML = `<span class="task-item-bullet">•</span><span>No tasks assigned</span>`;
+    listEl.appendChild(li);
+    return;
+  }
+
+  localTasks.forEach((item) => {
+    const def = TASKS.find((t) => t.id === item.id);
+    const roomName = def
+      ? def.room.charAt(0).toUpperCase() + def.room.slice(1)
+      : "Station";
+    const label = def ? def.label : item.id;
+
+    const li = document.createElement("li");
+    li.className = item.completed ? "task-item-row done" : "task-item-row";
+    li.innerHTML = `
+      <span class="task-item-bullet">${item.completed ? "✓" : "•"}</span>
+      <span><strong class="task-item-room">${roomName}:</strong> ${label}</span>
+    `;
+    listEl.appendChild(li);
+  });
+}
+
 function updateHud() {
   const role =
     net.privateState.role;
@@ -3636,13 +3745,50 @@ function updateHud() {
         : "crewmate";
   }
 
-  const progress =
-    el("task-progress");
+  // 1. Update General Total Task Bar
+  const total = net.taskProgress?.total ?? 0;
+  const done = net.taskProgress?.done ?? 0;
+  const pct = total > 0 ? Math.min(100, Math.round((done / total) * 100)) : 0;
 
-  if (progress) {
-    progress.textContent =
-      `Tasks: ${net.taskProgress.done}/${net.taskProgress.total}`;
+  const totalCounter = el("general-taskbar-counter");
+  if (totalCounter) {
+    totalCounter.textContent = `${done} / ${total} (${pct}%)`;
   }
+
+  const totalFill = el("general-taskbar-fill");
+  if (totalFill) {
+    totalFill.style.width = `${pct}%`;
+    totalFill.classList.toggle("full", pct >= 100 && total > 0);
+  }
+
+  // 2. Update Personal Scorecard (e.g. 3/8)
+  const localTasks = net.privateState.tasks || [];
+  const pDone = localTasks.filter((t) => t.completed).length;
+  const pTotal =
+    localTasks.length > 0 ? localTasks.length : (net.settings.taskCount || 8);
+
+  const personalScore = el("personal-score-fraction");
+  const personalCard = el("personal-scorecard");
+  if (personalScore) {
+    personalScore.textContent = `${pDone}/${pTotal}`;
+  }
+  if (personalCard) {
+    personalCard.classList.toggle("all-done", pDone >= pTotal && pTotal > 0);
+    personalCard.classList.toggle("imposter-card", role === "IMPOSTER");
+    const lbl = personalCard.querySelector(".score-label");
+    if (lbl) {
+      lbl.textContent = role === "IMPOSTER" ? "FAKED TASKS:" : "YOUR TASKS:";
+    }
+  }
+
+  // Legacy task-progress fallback
+  const progress = el("task-progress");
+  if (progress) {
+    progress.textContent = `Tasks: ${done}/${total}`;
+  }
+
+  // 3. Update Mission Checklist HUD
+  updateChecklistHud(localTasks, pDone, pTotal);
 }
 
 
@@ -4019,6 +4165,9 @@ setInterval(
 // =====================================================================
 
 function showResults(results) {
+  if (taskMinigames && taskMinigames.isOpen()) {
+    taskMinigames.close();
+  }
   stopCamera();
 
   // Stop game music.

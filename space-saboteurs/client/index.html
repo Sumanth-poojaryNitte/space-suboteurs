@@ -549,10 +549,10 @@
       </strong>
     </div>
 
-    <div class="setting">
+    <div class="setting" id="setting-tasks-card" title="Click to cycle tasks (host only)">
       <span>Task Count</span>
       <strong id="setting-tasks">
-        4
+        8
       </strong>
     </div>
 
@@ -700,17 +700,26 @@
   </div>
 
 
-  <!-- HUD -->
+  <!-- GENERAL TOTAL TASK BAR (AMONG US STYLE) -->
+  <div id="general-taskbar-wrapper">
+    <div class="general-taskbar-header">
+      <span class="taskbar-title">TOTAL TASKS COMPLETED</span>
+      <span id="general-taskbar-counter" class="taskbar-counter">0 / 8 (0%)</span>
+    </div>
+    <div id="general-taskbar-track">
+      <div id="general-taskbar-fill" style="width: 0%;">
+        <div class="taskbar-glare"></div>
+      </div>
+    </div>
+  </div>
 
+  <!-- HUD TOP -->
   <div id="hud-top">
-
     <button id="btn-pause" class="btn-pause" title="Pause / Settings" aria-label="Pause Menu">
       <span>⏸</span>
     </button>
 
-    <div
-      id="connection-status"
-    >
+    <div id="connection-status">
       <span class="dot online"></span>
       <span id="connection-text">
         ONLINE
@@ -721,10 +730,31 @@
       CREWMATE
     </div>
 
-    <div id="task-progress">
-      Tasks: 0/0
+    <!-- PERSONAL SCORECARD -->
+    <div id="personal-scorecard" class="personal-scorecard" title="Your Personal Tasks">
+      <span class="score-icon">📋</span>
+      <span class="score-label">YOUR TASKS:</span>
+      <strong id="personal-score-fraction" class="score-fraction">0/8</strong>
     </div>
 
+    <!-- Hidden fallback for legacy refs -->
+    <div id="task-progress" style="display:none;">
+      Tasks: 0/0
+    </div>
+  </div>
+
+  <!-- COLLAPSIBLE MISSION TASK LIST (AMONG US STYLE) -->
+  <div id="task-checklist-hud" class="task-checklist-hud">
+    <div class="task-checklist-header" id="btn-toggle-checklist">
+      <span class="checklist-title">📋 MISSION TASKS</span>
+      <span id="checklist-counter" class="checklist-count">(0/8)</span>
+      <button type="button" class="btn-collapse-checklist" id="btn-collapse-tasks" title="Minimize / Expand">▾</button>
+    </div>
+    <div class="task-checklist-body" id="task-checklist-body">
+      <ul id="task-checklist-items">
+        <!-- Dynamically rendered -->
+      </ul>
+    </div>
   </div>
 
 
@@ -915,6 +945,33 @@
 
 </div>
 
+
+<!-- =========================================================
+     TASK MINIGAME MODAL
+     ========================================================= -->
+
+<div
+  id="modal-task-minigame"
+  class="modal-backdrop task-modal-backdrop"
+  style="display:none;"
+>
+  <div class="task-modal-frame">
+    <div class="task-modal-header">
+      <div class="task-header-left">
+        <span class="task-modal-badge" id="task-modal-room">STATION</span>
+        <h2 class="task-modal-title" id="task-modal-title">STATION TASK</h2>
+      </div>
+      <button class="task-modal-close" id="btn-task-close" title="Abort Task">&times;</button>
+    </div>
+    <div class="task-modal-body" id="task-modal-content">
+      <!-- Dynamic minigame mounts here -->
+    </div>
+    <div class="task-modal-footer">
+      <span class="task-modal-hint" id="task-modal-hint">INSTRUCTION HINT</span>
+      <div class="task-status-pill in-progress" id="task-status-pill">STATUS: IN PROGRESS</div>
+    </div>
+  </div>
+</div>
 
 <!-- =========================================================
      SABOTAGE MODAL

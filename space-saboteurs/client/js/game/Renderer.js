@@ -2485,6 +2485,17 @@ export class Renderer {
         )
       );
 
+    const TASK_ICONS = {
+      reactor_calibrate: "⚛",
+      electrical_wires: "⚡",
+      medbay_scan: "✚",
+      security_cams: "👁",
+      navigation_chart: "🧭",
+      comms_array: "📡",
+      storage_fuel: "⛽",
+      admin_swipe: "💳",
+    };
+
     TASKS
       .filter(
         (task) =>
@@ -2507,6 +2518,8 @@ export class Renderer {
               localTask.completed
             );
 
+          const icon = TASK_ICONS[task.id] || "!";
+
           ctx.save();
 
           if (!done) {
@@ -2515,92 +2528,87 @@ export class Renderer {
               Math.sin(
                 this.visualTime * 4
               ) *
-                0.12;
+                0.15;
 
-            // Task outer glow
-            ctx.shadowColor =
-              "#facc15";
-
-            ctx.shadowBlur = 18;
-
+            // Tech console base plate
+            ctx.fillStyle = "rgba(15, 23, 42, 0.85)";
+            ctx.strokeStyle = "#00f0ff";
+            ctx.lineWidth = 2;
             ctx.beginPath();
-
-            ctx.arc(
-              task.x,
-              task.y,
-              10 * pulse,
-              0,
-              Math.PI * 2
-            );
-
-            ctx.fillStyle =
-              "#facc15";
-
+            ctx.arc(task.x, task.y, 14, 0, Math.PI * 2);
             ctx.fill();
+            ctx.stroke();
 
+            // Holographic rotating dashed ring
+            ctx.save();
+            ctx.translate(task.x, task.y);
+            ctx.rotate(this.visualTime * 1.5);
+            ctx.setLineDash([4, 4]);
+            ctx.strokeStyle = "#facc15";
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.arc(0, 0, 18 * pulse, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.restore();
+
+            // Task inner core glow
+            ctx.shadowColor = "#00f0ff";
+            ctx.shadowBlur = 14;
+            ctx.fillStyle = "#00f0ff";
+            ctx.beginPath();
+            ctx.arc(task.x, task.y, 10, 0, Math.PI * 2);
+            ctx.fill();
             ctx.shadowBlur = 0;
-          } else {
+
+            // Room Icon
+            ctx.fillStyle = "#020617";
+            ctx.font = "bold 11px Arial";
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            ctx.fillText(icon, task.x, task.y);
+
+            // Floating Label Pill
+            ctx.font = "bold 10px 'Segoe UI', Arial";
+            const labelText = `${task.label}`;
+            const metrics = ctx.measureText(labelText);
+            const pillW = metrics.width + 12;
+            const pillH = 18;
+            const pillX = task.x - pillW / 2;
+            const pillY = task.y - 28;
+
+            ctx.fillStyle = "rgba(3, 7, 18, 0.82)";
+            ctx.strokeStyle = "rgba(0, 240, 255, 0.5)";
+            ctx.lineWidth = 1;
             ctx.beginPath();
-
-            ctx.arc(
-              task.x,
-              task.y,
-              10,
-              0,
-              Math.PI * 2
-            );
-
-            ctx.fillStyle =
-              "#22c55e";
-
+            ctx.roundRect(pillX, pillY, pillW, pillH, 4);
             ctx.fill();
-          }
+            ctx.stroke();
 
-          ctx.strokeStyle =
-            "#020617";
+            ctx.fillStyle = "#ffffff";
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            ctx.fillText(labelText, task.x, pillY + pillH / 2);
 
-          ctx.lineWidth = 2;
+          } else {
+            // Completed console plate
+            ctx.fillStyle = "rgba(16, 185, 129, 0.25)";
+            ctx.strokeStyle = "#10b981";
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(task.x, task.y, 12, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
 
-          ctx.stroke();
+            ctx.fillStyle = "#10b981";
+            ctx.beginPath();
+            ctx.arc(task.x, task.y, 8, 0, Math.PI * 2);
+            ctx.fill();
 
-          ctx.fillStyle =
-            "#111827";
-
-          ctx.font =
-            "bold 10px Arial";
-
-          ctx.textAlign =
-            "center";
-
-          ctx.textBaseline =
-            "middle";
-
-          ctx.fillText(
-            done
-              ? "✓"
-              : "!",
-            task.x,
-            task.y
-          );
-
-          if (!done) {
-            ctx.fillStyle =
-              "#f8fafc";
-
-            ctx.font =
-              "11px 'Segoe UI', Arial";
-
-            ctx.textAlign =
-              "left";
-
-            ctx.textBaseline =
-              "middle";
-
-            ctx.fillText(
-              task.label,
-              task.x + 17,
-              task.y
-            );
+            ctx.fillStyle = "#ffffff";
+            ctx.font = "bold 10px Arial";
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            ctx.fillText("✓", task.x, task.y);
           }
 
           ctx.restore();

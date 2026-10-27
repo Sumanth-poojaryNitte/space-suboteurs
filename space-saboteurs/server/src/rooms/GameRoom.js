@@ -72,7 +72,7 @@ class GameRoom {
     this.settings = {
       imposters: 1,
       killCooldownMs: KILL_COOLDOWN_MS,
-      taskCount: 4,
+      taskCount: 8,
       mapName: "Nebula Station",
     };
 
@@ -541,6 +541,17 @@ class GameRoom {
         taskId: task.id,
         progress,
       });
+
+    // Check win condition immediately upon task completion
+    const winResult = this.checkWinConditions();
+    if (winResult) {
+      this.io
+        .to(this.roomId)
+        .emit(
+          "game_over",
+          this.resultsSnapshot()
+        );
+    }
 
     return {
       ok: true,
