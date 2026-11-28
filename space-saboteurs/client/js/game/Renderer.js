@@ -1009,6 +1009,29 @@ export class Renderer {
           c.h
         );
 
+        // Corridor Entrance Warning Hazard Stripes
+        ctx.fillStyle = "#eab308";
+        if (horizontal) {
+          // Left & right threshold hazard marks
+          ctx.fillRect(c.x + 2, c.y + 4, 8, c.h - 8);
+          ctx.fillRect(c.x + c.w - 10, c.y + 4, 8, c.h - 8);
+        } else {
+          // Top & bottom threshold hazard marks
+          ctx.fillRect(c.x + 4, c.y + 2, c.w - 8, 8);
+          ctx.fillRect(c.x + 4, c.y + c.h - 10, c.w - 8, 8);
+        }
+
+        // Dual LED Runway Guide Strips (along walls)
+        const ledPulse = 0.55 + Math.sin(this.visualTime * 3) * 0.2;
+        ctx.fillStyle = `rgba(0, 240, 255, ${ledPulse})`;
+        if (horizontal) {
+          ctx.fillRect(c.x + 10, c.y + 6, c.w - 20, 2);
+          ctx.fillRect(c.x + 10, c.y + c.h - 8, c.w - 20, 2);
+        } else {
+          ctx.fillRect(c.x + 6, c.y + 10, 2, c.h - 20);
+          ctx.fillRect(c.x + c.w - 8, c.y + 10, 2, c.h - 20);
+        }
+
         // Floor panels
         ctx.strokeStyle =
           "rgba(120,150,180,0.15)";
@@ -1289,6 +1312,32 @@ export class Renderer {
           r.x + 12,
           r.y + 17
         );
+
+        // Technical Sector Stencil on Floor
+        ctx.save();
+        ctx.fillStyle = "rgba(255, 255, 255, 0.05)";
+        ctx.font = "900 24px monospace";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(
+          `[SEC-${String(name).slice(0, 4).toUpperCase()} // 0${(r.x % 9) + 1}]`,
+          r.x + r.w / 2,
+          r.y + r.h / 2 + 15
+        );
+
+        // Corner reinforcing brackets
+        ctx.strokeStyle = "rgba(0, 240, 255, 0.28)";
+        ctx.lineWidth = 1.5;
+        const bSize = 14;
+        // Top-left
+        ctx.strokeRect(r.x + 9, r.y + 9, bSize, bSize);
+        // Top-right
+        ctx.strokeRect(r.x + r.w - 9 - bSize, r.y + 9, bSize, bSize);
+        // Bottom-left
+        ctx.strokeRect(r.x + 9, r.y + r.h - 9 - bSize, bSize, bSize);
+        // Bottom-right
+        ctx.strokeRect(r.x + r.w - 9 - bSize, r.y + r.h - 9 - bSize, bSize, bSize);
+        ctx.restore();
 
         // Ceiling lights
         this.drawRoomLighting(
@@ -2991,6 +3040,51 @@ export class Renderer {
 
     ctx.fill();
 
+    // ==========================================================
+    // HELMET TACTICAL TORCH / HEADLAMP
+    // ==========================================================
+    ctx.save();
+    const facingAngle = player.facingAngle !== undefined ? player.facingAngle : Math.PI / 2;
+    const isFacingLeft = Math.cos(facingAngle) < -0.3;
+    const isFacingRight = Math.cos(facingAngle) > 0.3;
+    const headlampOffsetX = isFacingLeft ? -5 : (isFacingRight ? 5 : 0);
+
+    // Tactical mounting bracket on top of helmet
+    ctx.fillStyle = "#1e293b";
+    ctx.fillRect(headlampOffsetX - 6, -19, 12, 4);
+
+    // Headlamp metallic casing
+    ctx.fillStyle = "#334155";
+    ctx.strokeStyle = "#0f172a";
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.roundRect(headlampOffsetX - 5, -23, 10, 5, 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // High-power LED lens & reflector
+    const torchActive = player.alive !== false;
+    ctx.fillStyle = torchActive ? "#e0f2fe" : "#64748b";
+    ctx.beginPath();
+    ctx.arc(headlampOffsetX, -21, 2.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (torchActive) {
+      // Hotspot LED center
+      ctx.fillStyle = "#ffffff";
+      ctx.beginPath();
+      ctx.arc(headlampOffsetX, -21, 1.2, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Optical flare emission
+      ctx.shadowColor = isLocal ? "rgba(0, 240, 255, 0.95)" : "rgba(224, 242, 254, 0.8)";
+      ctx.shadowBlur = 10;
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.9)";
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+    }
+    ctx.restore();
+
     // Feet
     ctx.fillStyle =
       "#18232d";
@@ -3229,221 +3323,155 @@ export class Renderer {
   // ============================================================
 
   drawFlashlight(net) {
-    const me =
-      net?.me;
+    const me = net?.me;
+    if (!me) return;
 
-    if (!me) {
+    const x = Number.isFinite(me.renderX) ? me.renderX : me.x;
+    const y = Number.isFinite(me.renderY) ? me.renderY : me.y;
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+
+    const playerPos = this.worldToScreen(x, y);
+    const ctx = this.ctx;
+
+    // Ensure offscreen vision / lighting canvas
+    if (!this.visionCanvas) {
+      this.visionCanvas = document.createElement("canvas");
+      this.visionCtx = this.visionCanvas.getContext("2d");
+    }
+    if (this.visionCanvas.width !== this.viewW || this.visionCanvas.height !== this.viewH) {
+      this.visionCanvas.width = this.viewW;
+      this.visionCanvas.height = this.viewH;
+    }
+    const vCtx = this.visionCtx;
+
+    // Clear vision buffer
+    vCtx.clearRect(0, 0, this.viewW, this.viewH);
+
+    // GHOST / SPECTATOR VISION: Soft ethereal fog, full visibility of map
+    if (me.alive === false) {
+      vCtx.fillStyle = "rgba(6, 18, 36, 0.38)";
+      vCtx.fillRect(0, 0, this.viewW, this.viewH);
+      ctx.save();
+      ctx.drawImage(this.visionCanvas, 0, 0);
+      ctx.restore();
       return;
     }
 
-    if (
-      me.alive === false
-    ) {
-      return;
+    // ALIVE CREWMATE VISION: Pitch darkness outside torch illumination
+    // Fill vision canvas with dense deep space darkness (98.5% blackout)
+    vCtx.fillStyle = "rgba(2, 6, 14, 0.985)";
+    vCtx.fillRect(0, 0, this.viewW, this.viewH);
+
+    // Punch out illuminated areas
+    vCtx.save();
+    vCtx.globalCompositeOperation = "destination-out";
+
+    const facingAngle = me.facingAngle !== undefined ? me.facingAngle : Math.PI / 2;
+
+    // 1. Immediate ambient vision circle around player feet (situational awareness)
+    const ambientRadius = 90;
+    const ambCut = vCtx.createRadialGradient(playerPos.x, playerPos.y, 8, playerPos.x, playerPos.y, ambientRadius);
+    ambCut.addColorStop(0, "rgba(0, 0, 0, 1)");
+    ambCut.addColorStop(0.72, "rgba(0, 0, 0, 0.95)");
+    ambCut.addColorStop(1, "rgba(0, 0, 0, 0)");
+    vCtx.fillStyle = ambCut;
+    vCtx.beginPath();
+    vCtx.arc(playerPos.x, playerPos.y, ambientRadius, 0, Math.PI * 2);
+    vCtx.fill();
+
+    // 2. High-intensity directional torch beam cone (from helmet headlamp)
+    const torchDist = 400;
+    const halfSpread = 0.68; // ~78 degrees total illumination spread
+    const startAngle = facingAngle - halfSpread;
+    const endAngle = facingAngle + halfSpread;
+    const headX = playerPos.x;
+    const headY = playerPos.y - 12;
+
+    const coneCut = vCtx.createRadialGradient(
+      headX, headY, 10,
+      headX + Math.cos(facingAngle) * torchDist * 0.45,
+      headY + Math.sin(facingAngle) * torchDist * 0.45,
+      torchDist
+    );
+    coneCut.addColorStop(0, "rgba(0, 0, 0, 1)");
+    coneCut.addColorStop(0.68, "rgba(0, 0, 0, 0.96)");
+    coneCut.addColorStop(0.88, "rgba(0, 0, 0, 0.55)");
+    coneCut.addColorStop(1, "rgba(0, 0, 0, 0)");
+
+    vCtx.fillStyle = coneCut;
+    vCtx.beginPath();
+    vCtx.moveTo(headX, headY);
+    vCtx.arc(headX, headY, torchDist, startAngle, endAngle);
+    vCtx.closePath();
+    vCtx.fill();
+
+    // 3. Other alive players' presence & torches on screen
+    if (Array.isArray(net.players)) {
+      net.players.forEach((p) => {
+        if (p.id === net.playerId || p.alive === false) return;
+        const px = Number.isFinite(p.renderX) ? p.renderX : p.x;
+        const py = Number.isFinite(p.renderY) ? p.renderY : p.y;
+        if (!Number.isFinite(px) || !Number.isFinite(py)) return;
+
+        const pScreen = this.worldToScreen(px, py);
+        if (pScreen.x < -120 || pScreen.x > this.viewW + 120 || pScreen.y < -120 || pScreen.y > this.viewH + 120) return;
+
+        // Remote player ambient circle
+        const pAmb = vCtx.createRadialGradient(pScreen.x, pScreen.y, 6, pScreen.x, pScreen.y, 70);
+        pAmb.addColorStop(0, "rgba(0, 0, 0, 0.95)");
+        pAmb.addColorStop(1, "rgba(0, 0, 0, 0)");
+        vCtx.fillStyle = pAmb;
+        vCtx.beginPath();
+        vCtx.arc(pScreen.x, pScreen.y, 70, 0, Math.PI * 2);
+        vCtx.fill();
+
+        // Remote player torch cone
+        const pFacing = p.facingAngle !== undefined ? p.facingAngle : Math.PI / 2;
+        const pCone = vCtx.createRadialGradient(pScreen.x, pScreen.y - 10, 6, pScreen.x, pScreen.y - 10, 240);
+        pCone.addColorStop(0, "rgba(0, 0, 0, 0.92)");
+        pCone.addColorStop(1, "rgba(0, 0, 0, 0)");
+        vCtx.fillStyle = pCone;
+        vCtx.beginPath();
+        vCtx.moveTo(pScreen.x, pScreen.y - 10);
+        vCtx.arc(pScreen.x, pScreen.y - 10, 240, pFacing - 0.55, pFacing + 0.55);
+        vCtx.closePath();
+        vCtx.fill();
+      });
     }
 
-    const x =
-      Number.isFinite(
-        me.renderX
-      )
-        ? me.renderX
-        : me.x;
+    vCtx.restore();
 
-    const y =
-      Number.isFinite(
-        me.renderY
-      )
-        ? me.renderY
-        : me.y;
-
-    if (
-      !Number.isFinite(x) ||
-      !Number.isFinite(y)
-    ) {
-      return;
-    }
-
-    const player =
-      this.worldToScreen(
-        x,
-        y
-      );
-
-    const ctx =
-      this.ctx;
-
-    /*
-     * This is intentionally done as a normal dark overlay
-     * rather than destination-out. This prevents the browser
-     * page behind the canvas from becoming visible.
-     */
-
-    const darkness =
-      ctx.createRadialGradient(
-        player.x,
-        player.y,
-        45,
-
-        player.x,
-        player.y,
-        285
-      );
-
-    // Center remains clear.
-    darkness.addColorStop(
-      0,
-      "rgba(0,0,0,0)"
-    );
-
-    darkness.addColorStop(
-      0.28,
-      "rgba(0,0,0,0.04)"
-    );
-
-    darkness.addColorStop(
-      0.52,
-      "rgba(0,0,0,0.20)"
-    );
-
-    darkness.addColorStop(
-      0.72,
-      "rgba(0,0,0,0.48)"
-    );
-
-    darkness.addColorStop(
-      0.88,
-      "rgba(0,0,0,0.68)"
-    );
-
-    darkness.addColorStop(
-      1,
-      "rgba(0,0,0,0.82)"
-    );
-
+    // Blit darkness fog-of-war mask to game view
     ctx.save();
-
-    ctx.fillStyle =
-      darkness;
-
-    ctx.fillRect(
-      0,
-      0,
-      this.viewW,
-      this.viewH
-    );
-
+    ctx.drawImage(this.visionCanvas, 0, 0);
     ctx.restore();
 
-    /*
-     * Soft torch light.
-     */
-
-    const torch =
-      ctx.createRadialGradient(
-        player.x,
-        player.y,
-        5,
-
-        player.x,
-        player.y,
-        210
-      );
-
-    torch.addColorStop(
-      0,
-      "rgba(255,255,255,0.13)"
-    );
-
-    torch.addColorStop(
-      0.20,
-      "rgba(220,245,255,0.09)"
-    );
-
-    torch.addColorStop(
-      0.45,
-      "rgba(130,205,255,0.045)"
-    );
-
-    torch.addColorStop(
-      0.72,
-      "rgba(80,150,220,0.018)"
-    );
-
-    torch.addColorStop(
-      1,
-      "rgba(0,0,0,0)"
-    );
-
+    // 4. Volumetric light rays & optical lens bloom in screen blend mode
     ctx.save();
+    ctx.globalCompositeOperation = "screen";
 
-    ctx.globalCompositeOperation =
-      "screen";
+    // Atmospheric beam gradient
+    const beamGrad = ctx.createRadialGradient(headX, headY, 6, headX, headY, torchDist);
+    beamGrad.addColorStop(0, "rgba(225, 245, 255, 0.28)");
+    beamGrad.addColorStop(0.28, "rgba(125, 211, 252, 0.14)");
+    beamGrad.addColorStop(0.65, "rgba(56, 189, 248, 0.05)");
+    beamGrad.addColorStop(1, "rgba(0, 0, 0, 0)");
 
-    ctx.fillStyle =
-      torch;
-
+    ctx.fillStyle = beamGrad;
     ctx.beginPath();
-
-    ctx.arc(
-      player.x,
-      player.y,
-      210,
-      0,
-      Math.PI * 2
-    );
-
+    ctx.moveTo(headX, headY);
+    ctx.arc(headX, headY, torchDist, startAngle, endAngle);
+    ctx.closePath();
     ctx.fill();
 
-    ctx.restore();
-
-    /*
-     * Small bright center around the player.
-     */
-
-    const centerLight =
-      ctx.createRadialGradient(
-        player.x,
-        player.y,
-        0,
-
-        player.x,
-        player.y,
-        75
-      );
-
-    centerLight.addColorStop(
-      0,
-      "rgba(255,255,255,0.10)"
-    );
-
-    centerLight.addColorStop(
-      0.55,
-      "rgba(180,225,255,0.035)"
-    );
-
-    centerLight.addColorStop(
-      1,
-      "rgba(0,0,0,0)"
-    );
-
-    ctx.save();
-
-    ctx.globalCompositeOperation =
-      "screen";
-
-    ctx.fillStyle =
-      centerLight;
-
+    // Headlamp hot lens flare
+    const flareGrad = ctx.createRadialGradient(headX, headY, 1, headX, headY, 22);
+    flareGrad.addColorStop(0, "rgba(255, 255, 255, 0.92)");
+    flareGrad.addColorStop(0.35, "rgba(56, 189, 248, 0.45)");
+    flareGrad.addColorStop(1, "rgba(0, 0, 0, 0)");
+    ctx.fillStyle = flareGrad;
     ctx.beginPath();
-
-    ctx.arc(
-      player.x,
-      player.y,
-      75,
-      0,
-      Math.PI * 2
-    );
-
+    ctx.arc(headX, headY, 22, 0, Math.PI * 2);
     ctx.fill();
 
     ctx.restore();

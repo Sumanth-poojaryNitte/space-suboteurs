@@ -93,20 +93,44 @@ let isGamePaused = false;
 // CONTROL MODE MANAGEMENT
 // =====================================================================
 
+function isMobileDevice() {
+  if (typeof navigator === "undefined") return false;
+  const ua = (navigator.userAgent || navigator.vendor || window.opera || "").toLowerCase();
+  const isTouchOnly = ("ontouchstart" in window || (navigator.maxTouchPoints && navigator.maxTouchPoints > 1));
+  const hasMobileUa = /android|iphone|ipad|ipod|blackberry|iemobile|opera mini|mobile/i.test(ua);
+  const isCoarse = typeof window !== "undefined" && window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
+  return hasMobileUa || (isTouchOnly && (isCoarse || (typeof window !== "undefined" && window.innerWidth < 850)));
+}
+
 function detectDefaultControlMode() {
+  if (isMobileDevice()) {
+    return "touch";
+  }
   try {
     const saved = localStorage.getItem("ss_control_mode");
-    if (saved === "touch" || saved === "gesture" || saved === "keyboard") {
+    if (saved === "keyboard" || saved === "gesture") {
       return saved;
     }
   } catch {}
+  return "keyboard";
+}
 
-  const isTouchDevice =
-    (typeof window !== "undefined" && "ontouchstart" in window) ||
-    (typeof navigator !== "undefined" && navigator.maxTouchPoints > 0) ||
-    (typeof window !== "undefined" && window.innerWidth < 800);
+let controlChoiceModalShown = false;
 
-  return isTouchDevice ? "touch" : "gesture";
+function promptControlChoiceIfNeeded() {
+  if (isMobileDevice()) {
+    setControlMode("touch");
+    finishCalibration();
+    return;
+  }
+
+  if (controlChoiceModalShown) return;
+  controlChoiceModalShown = true;
+
+  const modal = el("modal-control-choice");
+  if (modal) {
+    showModal("modal-control-choice", true);
+  }
 }
 
 let controlMode = detectDefaultControlMode();
@@ -1229,6 +1253,9 @@ if (el("btn-start-game")) {
   el("btn-start-game").onclick =
     async () => {
       try {
+        if (!isMobileDevice() && !controlChoiceModalShown) {
+          promptControlChoiceIfNeeded();
+        }
         const res =
           await socketClient.request(
             "start_game",
@@ -2368,6 +2395,8 @@ function resetGameStateForLobby() {
     return;
   }
 
+  controlChoiceModalShown = false;
+  showModal("modal-control-choice", false);
   stopCamera();
 
   resetCameraState();
@@ -2989,6 +3018,10 @@ function sendMovementInput() {
       )
     );
 
+  if (Math.hypot(x, y) > 0.05 && net.me) {
+    net.me.facingAngle = Math.atan2(y, x);
+  }
+
   socketClient.emit(
     "player_input",
     {
@@ -3509,12 +3542,29 @@ if (el("btn-toggle-music")) {
   };
 }
 
-// Menu control mode pills
+// Menu control mode pills (legacy fallback)
 document.querySelectorAll("#menu-control-mode-toggle .mode-pill").forEach((btn) => {
   btn.onclick = () => {
     setControlMode(btn.dataset.mode);
   };
 });
+
+// PC / Laptop Control Choice Modal Buttons
+if (el("btn-choice-gesture")) {
+  el("btn-choice-gesture").onclick = () => {
+    showModal("modal-control-choice", false);
+    setControlMode("gesture");
+    startCalibration();
+  };
+}
+
+if (el("btn-choice-keyboard")) {
+  el("btn-choice-keyboard").onclick = () => {
+    showModal("modal-control-choice", false);
+    setControlMode("keyboard");
+    finishCalibration();
+  };
+}
 
 
 if (el("btn-sabotage-cancel")) {
@@ -4489,6 +4539,18 @@ function beginPlayingSetup() {
     calibrationStarted ||
     gameScreenEntered
   ) {
+    return;
+  }
+
+  if (isMobileDevice()) {
+    setControlMode("touch");
+    usingKeyboard = false;
+    finishCalibration();
+    return;
+  }
+
+  if (!controlChoiceModalShown) {
+    promptControlChoiceIfNeeded();
     return;
   }
 

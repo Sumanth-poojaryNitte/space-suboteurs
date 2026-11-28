@@ -2807,3 +2807,137 @@ button.accent:hover {
   background: #10b981;
   color: #020617;
 }
+
+/* =========================================================================
+   PC / LAPTOP CONTROL CHOICE MODAL
+   ========================================================================= */
+
+.control-choice-backdrop {
+  z-index: 2500 !important;
+  backdrop-filter: blur(10px);
+}
+
+.control-choice-modal {
+  width: min(520px, 92vw) !important;
+  background: linear-gradient(180deg, #0d1527 0%, #080d1a 100%) !important;
+  border: 2px solid #00f0ff !important;
+  border-radius: 16px !important;
+  padding: 24px 20px !important;
+  box-shadow: 0 0 40px rgba(0, 240, 255, 0.35), inset 0 0 25px rgba(0, 240, 255, 0.08) !important;
+  text-align: center !important;
+  animation: choice-modal-pop 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes choice-modal-pop {
+  from { transform: scale(0.9); opacity: 0; }
+  to { transform: scale(1); opacity: 1; }
+}
+
+.control-choice-badge {
+  display: inline-block;
+  background: rgba(0, 240, 255, 0.15);
+  border: 1px solid #00f0ff;
+  color: #00f0ff;
+  font-size: 10px;
+  font-weight: 800;
+  padding: 3px 10px;
+  border-radius: 20px;
+  letter-spacing: 1.5px;
+  margin-bottom: 6px;
+}
+
+.control-choice-sub {
+  font-size: 13px;
+  color: #94a3b8;
+  margin: 0 0 18px;
+}
+
+.control-choice-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.control-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 16px;
+  background: rgba(15, 23, 42, 0.85);
+  border: 1.5px solid #334155;
+  border-radius: 12px;
+  color: #e2e8f0;
+  cursor: pointer;
+  text-align: left;
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  position: relative;
+  overflow: hidden;
+}
+
+.control-card:hover,
+.control-card:focus {
+  transform: translateY(-2px);
+  border-color: #00f0ff;
+  background: rgba(20, 32, 58, 0.95);
+  box-shadow: 0 6px 20px rgba(0, 240, 255, 0.25);
+}
+
+.control-card.primary-card {
+  border-color: rgba(0, 240, 255, 0.6);
+  background: rgba(14, 27, 49, 0.9);
+}
+
+.control-card.primary-card:hover {
+  border-color: #10b981;
+  box-shadow: 0 6px 22px rgba(16, 185, 129, 0.35);
+}
+
+.control-card-icon {
+  font-size: 32px;
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  background: rgba(30, 41, 59, 0.7);
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.control-card-info {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.control-card-title {
+  font-size: 14px;
+  font-weight: 800;
+  color: #ffffff;
+  letter-spacing: 0.5px;
+}
+
+.control-card-desc {
+  font-size: 11px;
+  color: #94a3b8;
+  line-height: 1.35;
+}
+
+.control-card-tag {
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 1px;
+  padding: 3px 7px;
+  border-radius: 4px;
+  background: rgba(148, 163, 184, 0.15);
+  color: #94a3b8;
+  border: 1px solid rgba(148, 163, 184, 0.3);
+  align-self: flex-start;
+}
+
+.control-card-tag.fast-tag {
+  background: rgba(16, 185, 129, 0.15);
+  color: #10b981;
+  border-color: #10b981;
+}

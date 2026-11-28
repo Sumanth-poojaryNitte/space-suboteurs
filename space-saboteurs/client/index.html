@@ -272,20 +272,7 @@
     SPACE SABOTEURS
   </h1>
 
-  <div class="control-mode-selector-wrap">
-    <div class="control-mode-label">CONTROL MODE</div>
-    <div class="control-mode-toggle" id="menu-control-mode-toggle">
-      <button type="button" class="mode-pill active" data-mode="touch" id="btn-mode-touch">
-        <span class="pill-icon">📱</span> TOUCH
-      </button>
-      <button type="button" class="mode-pill" data-mode="gesture" id="btn-mode-gesture">
-        <span class="pill-icon">✋</span> GESTURE
-      </button>
-      <button type="button" class="mode-pill" data-mode="keyboard" id="btn-mode-keyboard">
-        <span class="pill-icon">⌨️</span> KEYS
-      </button>
-    </div>
-  </div>
+
 
   <div class="menu-buttons">
 
@@ -325,6 +312,46 @@
     class="menu-error"
   ></div>
 
+</div>
+
+
+<!-- =========================================================
+     PC / LAPTOP CONTROL SELECTION MODAL
+     (Prompted when match starts for desktop/laptop users)
+     ========================================================= -->
+
+<div
+  id="modal-control-choice"
+  class="modal-backdrop control-choice-backdrop"
+  style="display:none;"
+>
+  <div class="modal control-choice-modal">
+    <div class="control-choice-badge">MISSION INITIALIZATION</div>
+    <h2 style="margin: 6px 0 4px; font-size: 20px;">CHOOSE CONTROL METHOD</h2>
+    <p class="control-choice-sub">
+      Select how you want to pilot your crewmate for this mission:
+    </p>
+
+    <div class="control-choice-cards">
+      <button type="button" class="control-card" id="btn-choice-gesture">
+        <div class="control-card-icon">✋</div>
+        <div class="control-card-info">
+          <strong class="control-card-title">HAND GESTURE (CALIBRATE)</strong>
+          <span class="control-card-desc">Webcam hand tracking with MediaPipe. Drift your open palm to steer.</span>
+        </div>
+        <span class="control-card-tag">WEBCAM REQUIRED</span>
+      </button>
+
+      <button type="button" class="control-card primary-card" id="btn-choice-keyboard">
+        <div class="control-card-icon">⌨️</div>
+        <div class="control-card-info">
+          <strong class="control-card-title">KEYBOARD CONTROLS</strong>
+          <span class="control-card-desc">Play using WASD or Arrow Keys + Space/E to interact. Zero setup.</span>
+        </div>
+        <span class="control-card-tag fast-tag">INSTANT PLAY</span>
+      </button>
+    </div>
+  </div>
 </div>
 
 

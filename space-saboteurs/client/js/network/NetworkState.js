@@ -70,8 +70,19 @@ export class NetworkState {
   step(dtSeconds) {
     const t = Math.min(1, INTERP_SPEED * dtSeconds);
     this.players.forEach((p) => {
+      const prevX = p.renderX;
+      const prevY = p.renderY;
       p.renderX += (p.targetX - p.renderX) * t;
       p.renderY += (p.targetY - p.renderY) * t;
+
+      const dx = p.renderX - prevX;
+      const dy = p.renderY - prevY;
+      if (Math.hypot(dx, dy) > 0.08) {
+        p.facingAngle = Math.atan2(dy, dx);
+      }
+      if (p.facingAngle === undefined) {
+        p.facingAngle = Math.PI / 2; // Default facing down
+      }
     });
   }
 
