@@ -391,8 +391,6 @@ export class Renderer {
       net
     );
 
-    this.drawVignette();
-
     if (net.sabotage) {
       this.drawSabotageOverlay(
         net.sabotage
@@ -918,6 +916,7 @@ export class Renderer {
 
     CORRIDORS.forEach(
       (c) => {
+        const horizontal = c.w >= c.h;
         ctx.save();
 
         // Corridor shadow
@@ -996,9 +995,6 @@ export class Renderer {
           "rgba(120,150,180,0.15)";
 
         ctx.lineWidth = 1;
-
-        const horizontal =
-          c.w >= c.h;
 
         if (horizontal) {
           for (
@@ -3291,129 +3287,36 @@ export class Renderer {
 
     const playerPos = this.worldToScreen(x, y);
     const ctx = this.ctx;
+    const facingAngle = me.facingAngle !== undefined ? me.facingAngle : Math.PI / 2;
+    const headX = playerPos.x;
+    const headY = playerPos.y - 12;
 
-    // Ensure offscreen vision / lighting canvas
-    if (!this.visionCanvas) {
-      this.visionCanvas = document.createElement("canvas");
-      this.visionCtx = this.visionCanvas.getContext("2d");
-    }
-    if (this.visionCanvas.width !== this.viewW || this.visionCanvas.height !== this.viewH) {
-      this.visionCanvas.width = this.viewW;
-      this.visionCanvas.height = this.viewH;
-    }
-    const vCtx = this.visionCtx;
-
-    // Clear vision buffer
-    vCtx.clearRect(0, 0, this.viewW, this.viewH);
-
-    // GHOST / SPECTATOR VISION: Soft ethereal fog, full visibility of map
+    // GHOST / SPECTATOR VISION: Soft ethereal fog, full map visibility
     if (me.alive === false) {
-      vCtx.fillStyle = "rgba(6, 18, 36, 0.32)";
-      vCtx.fillRect(0, 0, this.viewW, this.viewH);
       ctx.save();
-      ctx.drawImage(this.visionCanvas, 0, 0);
+      ctx.fillStyle = "rgba(6, 18, 36, 0.22)";
+      ctx.fillRect(0, 0, this.viewW, this.viewH);
       ctx.restore();
       return;
     }
 
-    // ALIVE CREWMATE VISION:
-    // Fog-of-war darkness outside torch/ambient illumination (93% shadow so station is playable and suspenseful)
-    vCtx.fillStyle = "rgba(2, 6, 14, 0.93)";
-    vCtx.fillRect(0, 0, this.viewW, this.viewH);
-
-    // Punch out illuminated areas
-    vCtx.save();
-    vCtx.globalCompositeOperation = "destination-out";
-
-    const facingAngle = me.facingAngle !== undefined ? me.facingAngle : Math.PI / 2;
-
-    // 1. Immediate ambient vision circle around player (220px radius: gives crystal-clear visibility of the room, walls & tasks)
-    const ambientRadius = 220;
-    const ambCut = vCtx.createRadialGradient(playerPos.x, playerPos.y, 10, playerPos.x, playerPos.y, ambientRadius);
-    ambCut.addColorStop(0, "rgba(0, 0, 0, 1)");
-    ambCut.addColorStop(0.70, "rgba(0, 0, 0, 0.95)");
-    ambCut.addColorStop(0.90, "rgba(0, 0, 0, 0.40)");
-    ambCut.addColorStop(1, "rgba(0, 0, 0, 0)");
-    vCtx.fillStyle = ambCut;
-    vCtx.beginPath();
-    vCtx.arc(playerPos.x, playerPos.y, ambientRadius, 0, Math.PI * 2);
-    vCtx.fill();
-
-    // 2. High-intensity directional torch beam cone (from helmet headlamp: 480px reach, ~85° spread)
-    const torchDist = 480;
-    const halfSpread = 0.74; // ~85 degrees total illumination spread
-    const startAngle = facingAngle - halfSpread;
-    const endAngle = facingAngle + halfSpread;
-    const headX = playerPos.x;
-    const headY = playerPos.y - 12;
-
-    const coneCut = vCtx.createRadialGradient(
-      headX, headY, 10,
-      headX + Math.cos(facingAngle) * torchDist * 0.45,
-      headY + Math.sin(facingAngle) * torchDist * 0.45,
-      torchDist
-    );
-    coneCut.addColorStop(0, "rgba(0, 0, 0, 1)");
-    coneCut.addColorStop(0.65, "rgba(0, 0, 0, 0.95)");
-    coneCut.addColorStop(0.88, "rgba(0, 0, 0, 0.50)");
-    coneCut.addColorStop(1, "rgba(0, 0, 0, 0)");
-
-    vCtx.fillStyle = coneCut;
-    vCtx.beginPath();
-    vCtx.moveTo(headX, headY);
-    vCtx.arc(headX, headY, torchDist, startAngle, endAngle);
-    vCtx.closePath();
-    vCtx.fill();
-
-    // 3. Other alive players' presence & torches on screen (support Map & Array)
-    const playersList = net.players instanceof Map ? Array.from(net.players.values()) : (Array.isArray(net.players) ? net.players : []);
-    playersList.forEach((p) => {
-      if (p.id === net.playerId || p.alive === false) return;
-      const px = Number.isFinite(p.renderX) ? p.renderX : p.x;
-      const py = Number.isFinite(p.renderY) ? p.renderY : p.y;
-      if (!Number.isFinite(px) || !Number.isFinite(py)) return;
-
-      const pScreen = this.worldToScreen(px, py);
-      if (pScreen.x < -150 || pScreen.x > this.viewW + 150 || pScreen.y < -150 || pScreen.y > this.viewH + 150) return;
-
-      // Remote player ambient circle
-      const pAmb = vCtx.createRadialGradient(pScreen.x, pScreen.y, 10, pScreen.x, pScreen.y, 140);
-      pAmb.addColorStop(0, "rgba(0, 0, 0, 0.95)");
-      pAmb.addColorStop(1, "rgba(0, 0, 0, 0)");
-      vCtx.fillStyle = pAmb;
-      vCtx.beginPath();
-      vCtx.arc(pScreen.x, pScreen.y, 140, 0, Math.PI * 2);
-      vCtx.fill();
-
-      // Remote player torch cone
-      const pFacing = p.facingAngle !== undefined ? p.facingAngle : Math.PI / 2;
-      const pCone = vCtx.createRadialGradient(pScreen.x, pScreen.y - 10, 8, pScreen.x, pScreen.y - 10, 300);
-      pCone.addColorStop(0, "rgba(0, 0, 0, 0.92)");
-      pCone.addColorStop(1, "rgba(0, 0, 0, 0)");
-      vCtx.fillStyle = pCone;
-      vCtx.beginPath();
-      vCtx.moveTo(pScreen.x, pScreen.y - 10);
-      vCtx.arc(pScreen.x, pScreen.y - 10, 300, pFacing - 0.60, pFacing + 0.60);
-      vCtx.closePath();
-      vCtx.fill();
-    });
-
-    vCtx.restore();
-
-    // Blit darkness fog-of-war mask to game view
-    ctx.save();
-    ctx.drawImage(this.visionCanvas, 0, 0);
-    ctx.restore();
-
-    // 4. Volumetric light rays & optical lens bloom in screen blend mode
+    // ==========================================================
+    // 1. DIRECTIONAL HEADLAMP SPOTLIGHT BEAM (Screen blend mode)
+    // ==========================================================
     ctx.save();
     ctx.globalCompositeOperation = "screen";
 
-    // Atmospheric beam gradient
+    const torchDist = 520;
+    const halfSpread = 0.72; // ~82 degree cone
+    const startAngle = facingAngle - halfSpread;
+    const endAngle = facingAngle + halfSpread;
+
+    // Atmospheric volumetric beam from player's helmet torch
     const beamGrad = ctx.createRadialGradient(headX, headY, 6, headX, headY, torchDist);
-    beamGrad.addColorStop(0, "rgba(225, 245, 255, 0.25)");
-    beamGrad.addColorStop(0.25, "rgba(125, 211, 252, 0.12)");
-    beamGrad.addColorStop(0.65, "rgba(56, 189, 248, 0.04)");
+    beamGrad.addColorStop(0, "rgba(235, 250, 255, 0.70)");
+    beamGrad.addColorStop(0.20, "rgba(180, 235, 255, 0.45)");
+    beamGrad.addColorStop(0.55, "rgba(80, 190, 255, 0.20)");
+    beamGrad.addColorStop(0.85, "rgba(30, 140, 240, 0.06)");
     beamGrad.addColorStop(1, "rgba(0, 0, 0, 0)");
 
     ctx.fillStyle = beamGrad;
@@ -3423,16 +3326,67 @@ export class Renderer {
     ctx.closePath();
     ctx.fill();
 
+    // Clear immediate halo around player
+    const halo = ctx.createRadialGradient(playerPos.x, playerPos.y, 0, playerPos.x, playerPos.y, 160);
+    halo.addColorStop(0, "rgba(220, 245, 255, 0.35)");
+    halo.addColorStop(0.5, "rgba(120, 210, 255, 0.15)");
+    halo.addColorStop(1, "rgba(0, 0, 0, 0)");
+    ctx.fillStyle = halo;
+    ctx.beginPath();
+    ctx.arc(playerPos.x, playerPos.y, 160, 0, Math.PI * 2);
+    ctx.fill();
+
     // Headlamp hot lens flare
     const flareGrad = ctx.createRadialGradient(headX, headY, 1, headX, headY, 24);
-    flareGrad.addColorStop(0, "rgba(255, 255, 255, 0.90)");
-    flareGrad.addColorStop(0.35, "rgba(56, 189, 248, 0.40)");
+    flareGrad.addColorStop(0, "rgba(255, 255, 255, 0.95)");
+    flareGrad.addColorStop(0.4, "rgba(0, 240, 255, 0.55)");
     flareGrad.addColorStop(1, "rgba(0, 0, 0, 0)");
     ctx.fillStyle = flareGrad;
     ctx.beginPath();
     ctx.arc(headX, headY, 24, 0, Math.PI * 2);
     ctx.fill();
 
+    // Also render other players' flashlights in screen mode
+    const playersList = net.players instanceof Map ? Array.from(net.players.values()) : (Array.isArray(net.players) ? net.players : []);
+    playersList.forEach((p) => {
+      if (p.id === net.playerId || p.alive === false) return;
+      const px = Number.isFinite(p.renderX) ? p.renderX : p.x;
+      const py = Number.isFinite(p.renderY) ? p.renderY : p.y;
+      if (!Number.isFinite(px) || !Number.isFinite(py)) return;
+      const pScreen = this.worldToScreen(px, py);
+      if (pScreen.x < -200 || pScreen.x > this.viewW + 200 || pScreen.y < -200 || pScreen.y > this.viewH + 200) return;
+
+      const pFacing = p.facingAngle !== undefined ? p.facingAngle : Math.PI / 2;
+      const pBeam = ctx.createRadialGradient(pScreen.x, pScreen.y - 10, 5, pScreen.x, pScreen.y - 10, 340);
+      pBeam.addColorStop(0, "rgba(220, 245, 255, 0.40)");
+      pBeam.addColorStop(0.4, "rgba(100, 200, 255, 0.18)");
+      pBeam.addColorStop(1, "rgba(0, 0, 0, 0)");
+      ctx.fillStyle = pBeam;
+      ctx.beginPath();
+      ctx.moveTo(pScreen.x, pScreen.y - 10);
+      ctx.arc(pScreen.x, pScreen.y - 10, 340, pFacing - 0.60, pFacing + 0.60);
+      ctx.closePath();
+      ctx.fill();
+    });
+
+    ctx.restore();
+
+    // ==========================================================
+    // 2. AMONG US FOG-OF-WAR DARKNESS (Smooth vignette centered on player)
+    // ==========================================================
+    ctx.save();
+    const darkness = ctx.createRadialGradient(
+      playerPos.x, playerPos.y, 180,
+      playerPos.x, playerPos.y, 540
+    );
+    darkness.addColorStop(0, "rgba(0, 0, 0, 0)");          // 100% crystal clear around player & room!
+    darkness.addColorStop(0.35, "rgba(2, 6, 14, 0.20)");   // Gentle shadow transition
+    darkness.addColorStop(0.65, "rgba(2, 6, 14, 0.60)");   // Mid-range shadow
+    darkness.addColorStop(0.85, "rgba(2, 6, 14, 0.85)");   // Distant corridors fade into dark
+    darkness.addColorStop(1, "rgba(2, 6, 14, 0.95)");      // Unseen rooms completely concealed!
+
+    ctx.fillStyle = darkness;
+    ctx.fillRect(0, 0, this.viewW, this.viewH);
     ctx.restore();
   }
 
