@@ -374,6 +374,25 @@ function classifyGesture(landmarks) {
 
 
   // -------------------------------------------------------
+  // SCISSORS (Index & Middle extended, Ring & Pinky curled)
+  // -------------------------------------------------------
+  const indexExtended = dist(landmarks[INDEX_TIP], wrist) > dist(landmarks[INDEX_PIP], wrist);
+  const middleExtended = dist(landmarks[MIDDLE_TIP], wrist) > dist(landmarks[MIDDLE_PIP], wrist);
+  const ringCurled = dist(landmarks[RING_TIP], wrist) <= dist(landmarks[RING_PIP], wrist);
+  const pinkyCurled = dist(landmarks[PINKY_TIP], wrist) <= dist(landmarks[PINKY_PIP], wrist);
+
+  if (indexExtended && middleExtended && ringCurled && pinkyCurled) {
+    return "SCISSORS";
+  }
+
+  // -------------------------------------------------------
+  // RAISE HAND (Hand held upright high above wrist)
+  // -------------------------------------------------------
+  if (extendedCount >= 3 && landmarks[MIDDLE_TIP].y < wrist.y - 0.18) {
+    return "RAISE_HAND";
+  }
+
+  // -------------------------------------------------------
   // OPEN PALM
   // -------------------------------------------------------
 

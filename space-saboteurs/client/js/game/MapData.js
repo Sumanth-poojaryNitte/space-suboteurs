@@ -584,6 +584,7 @@ export const SABOTAGE_ROOMS = {
   electrical: ["electrical"],
   communications: ["communications"],
   doors: [],
+  gravity: ["reactor"],
 };
 
 // ------------------------------------------------------------

@@ -3531,6 +3531,30 @@ export class Renderer {
 
       ctx.restore();
     }
+
+    // ----------------------------------------------------------
+    // Zero-G Gravity Sabotage
+    // ----------------------------------------------------------
+    if (sabotage.type === "gravity") {
+      ctx.save();
+      const pulse = 0.08 + Math.sin(this.visualTime * 4) * 0.04;
+      ctx.fillStyle = `rgba(147, 51, 234, ${pulse})`;
+      ctx.fillRect(0, 0, this.viewW, this.viewH);
+
+      ctx.strokeStyle = "rgba(168, 85, 247, 0.6)";
+      ctx.lineWidth = 3;
+      ctx.strokeRect(2, 2, this.viewW - 4, this.viewH - 4);
+
+      ctx.fillStyle = "rgba(192, 132, 252, 0.6)";
+      for (let i = 0; i < 8; i++) {
+        const px = (i * 173 + this.visualTime * 25) % this.viewW;
+        const py = (i * 127 + Math.sin(this.visualTime + i) * 50) % this.viewH;
+        ctx.beginPath();
+        ctx.arc(px, py, 2.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
   }
 
   // ============================================================

@@ -9,6 +9,7 @@ import { TaskAudio } from "./audio/TaskAudio.js";
 import { TaskMinigames } from "./tasks/TaskMinigames.js";
 import { AudioManager } from "./audio/AudioManager.js";
 import { TouchControls } from "./ui/TouchControls.js";
+import { Haptics } from "./ui/Haptics.js";
 
 // =====================================================================
 // SPACE SABOTEURS - MAIN
@@ -71,7 +72,13 @@ const taskAudio = new TaskAudio();
 const taskMinigames = new TaskMinigames({
   audio: taskAudio,
   onTaskComplete: (taskId) => {
-    socketClient.request("complete_task", { taskId });
+    Haptics.taskSuccess();
+    taskAudio.playSuccess();
+    if (net.isSoloPractice) {
+      completeSoloTask(taskId);
+    } else {
+      socketClient.request("complete_task", { taskId });
+    }
   },
   onTaskClose: () => {},
 });
@@ -434,6 +441,184 @@ if (el("btn-name-confirm")) {
 if (el("btn-how-to-play")) {
   el("btn-how-to-play").onclick = () => {
     showModal("modal-help", true);
+  };
+}
+
+
+// =====================================================================
+// SOLO PRACTICE / OFFLINE BOT MODE
+// =====================================================================
+
+let soloDriftVx = 0;
+let soloDriftVy = 0;
+let lastFootstepTime = 0;
+let lastHeartbeatTime = 0;
+
+const botWaypoints = [
+  { x: 950, y: 240 },  // Cafeteria
+  { x: 420, y: 460 },  // Reactor
+  { x: 780, y: 550 },  // Electrical
+  { x: 740, y: 320 },  // Medbay
+  { x: 1250, y: 400 }, // Admin
+  { x: 1550, y: 250 }, // Navigation
+  { x: 1200, y: 580 }, // Storage
+  { x: 500, y: 300 },  // Security
+];
+const botTargets = new Map();
+
+function startSoloPracticeMode() {
+  console.log("[Practice] Starting Offline Solo Practice Mode...");
+  Haptics.tap();
+
+  if (!isMobileDevice() && !controlChoiceModalShown) {
+    promptControlChoiceIfNeeded();
+  }
+
+  net.isSoloPractice = true;
+  net.roomId = "PRACTICE-SOLO";
+  net.playerId = "pilot-01";
+  net.role = "crewmate";
+  net.phase = "PLAYING";
+
+  const hostPlayer = {
+    id: "pilot-01",
+    name: localStorage.getItem("ss_name") || "Astronaut",
+    color: "#3b82f6",
+    x: 950,
+    y: 240,
+    renderX: 950,
+    renderY: 240,
+    targetX: 950,
+    targetY: 240,
+    alive: true,
+    connected: true,
+    facingAngle: Math.PI / 2,
+    role: "crewmate",
+    ready: true,
+  };
+
+  const bot1 = {
+    id: "bot-1",
+    name: "Bot Cyan",
+    color: "#06b6d4",
+    x: 880,
+    y: 260,
+    renderX: 880,
+    renderY: 260,
+    targetX: 880,
+    targetY: 260,
+    alive: true,
+    connected: true,
+    facingAngle: 0,
+    role: "crewmate",
+  };
+
+  const bot2 = {
+    id: "bot-2",
+    name: "Bot Orange",
+    color: "#f97316",
+    x: 1020,
+    y: 260,
+    renderX: 1020,
+    renderY: 260,
+    targetX: 1020,
+    targetY: 260,
+    alive: true,
+    connected: true,
+    facingAngle: Math.PI,
+    role: "crewmate",
+  };
+
+  const bot3 = {
+    id: "bot-3",
+    name: "Bot Pink",
+    color: "#ec4899",
+    x: 950,
+    y: 320,
+    renderX: 950,
+    renderY: 320,
+    targetX: 950,
+    targetY: 320,
+    alive: true,
+    connected: true,
+    facingAngle: -Math.PI / 2,
+    role: "saboteur",
+  };
+
+  net.players.clear();
+  net.players.set(hostPlayer.id, hostPlayer);
+  net.players.set(bot1.id, bot1);
+  net.players.set(bot2.id, bot2);
+  net.players.set(bot3.id, bot3);
+
+  net.privateState.tasks = TASKS.map((t) => ({
+    id: t.id,
+    type: t.type,
+    roomId: t.roomId,
+    x: t.x,
+    y: t.y,
+    completed: false,
+  }));
+
+  updateTaskCounterUI();
+  updateRoleDisplay();
+
+  if (el("main-menu")) el("main-menu").style.display = "none";
+  if (el("lobby-screen")) el("lobby-screen").style.display = "none";
+  if (el("game-screen")) el("game-screen").style.display = "block";
+
+  enterGameScreen();
+
+  showToast("🚀 Solo Practice Mode: Explore, test hand gestures, and complete tasks!");
+  if (isMobileDevice() && touchControls) {
+    touchControls.setEnabled(true);
+  }
+}
+
+function stepSoloBots() {
+  const bots = ["bot-1", "bot-2", "bot-3"];
+  bots.forEach((id, idx) => {
+    const bot = net.players.get(id);
+    if (!bot) return;
+
+    if (!botTargets.has(id)) {
+      botTargets.set(id, botWaypoints[(idx * 2) % botWaypoints.length]);
+    }
+
+    let target = botTargets.get(id);
+    const dx = target.x - bot.x;
+    const dy = target.y - bot.y;
+    const dist = Math.hypot(dx, dy);
+
+    if (dist < 40) {
+      const nextIdx = Math.floor(Math.random() * botWaypoints.length);
+      botTargets.set(id, botWaypoints[nextIdx]);
+    } else {
+      const speed = 1.7;
+      bot.x += (dx / dist) * speed;
+      bot.y += (dy / dist) * speed;
+      bot.renderX = bot.x;
+      bot.renderY = bot.y;
+      bot.targetX = bot.x;
+      bot.targetY = bot.y;
+      bot.facingAngle = Math.atan2(dy, dx);
+    }
+  });
+}
+
+function completeSoloTask(taskId) {
+  const tasks = net.privateState.tasks || [];
+  const task = tasks.find((t) => t.id === taskId);
+  if (task && !task.completed) {
+    task.completed = true;
+    showToast(`Task Complete: ${task.type || "Task"}!`);
+    updateTaskCounterUI();
+  }
+}
+
+if (el("btn-solo-practice")) {
+  el("btn-solo-practice").onclick = () => {
+    startSoloPracticeMode();
   };
 }
 
@@ -3021,6 +3206,30 @@ function sendMovementInput() {
     net.me.facingAngle = Math.atan2(y, x);
   }
 
+  if (net.isSoloPractice) {
+    const me = net.me;
+    if (me && me.alive) {
+      let vx = x;
+      let vy = y;
+
+      if (net.sabotage && net.sabotage.type === "gravity") {
+        soloDriftVx = soloDriftVx * 0.94 + vx * 0.08;
+        soloDriftVy = soloDriftVy * 0.94 + vy * 0.08;
+        vx = soloDriftVx;
+        vy = soloDriftVy;
+      }
+
+      me.x = Math.max(80, Math.min(1920, me.x + vx * 4.2));
+      me.y = Math.max(80, Math.min(720, me.y + vy * 4.2));
+      me.renderX = me.x;
+      me.renderY = me.y;
+      me.targetX = me.x;
+      me.targetY = me.y;
+    }
+    stepSoloBots();
+    return;
+  }
+
   socketClient.emit(
     "player_input",
     {
@@ -3072,6 +3281,34 @@ function gameLoop(now) {
       net.sabotage.type ===
         "electrical"
   );
+
+  // Procedural audio: footsteps & heartbeat proximity tension
+  if (me && me.alive) {
+    const isMoving = Math.hypot(Number(me.input?.x) || 0, Number(me.input?.y) || 0) > 0.08 || (net.isSoloPractice && Math.hypot(currentMovement.x, currentMovement.y) > 0.08);
+    if (isMoving && now - lastFootstepTime > 320) {
+      lastFootstepTime = now;
+      taskAudio.playFootstep();
+    }
+
+    if (now - lastHeartbeatTime > 1400) {
+      let dangerClose = false;
+      const allPlayers = net.players instanceof Map ? Array.from(net.players.values()) : (Array.isArray(net.players) ? net.players : []);
+      for (const p of allPlayers) {
+        if (p.id !== net.playerId && p.alive && (p.role === "saboteur" || p.role === "imposter")) {
+          const d = Math.hypot(me.renderX - (p.renderX ?? p.x), me.renderY - (p.renderY ?? p.y));
+          if (d < 240) {
+            dangerClose = true;
+            break;
+          }
+        }
+      }
+      if (dangerClose) {
+        lastHeartbeatTime = now;
+        taskAudio.playHeartbeat();
+        Haptics.heartbeat();
+      }
+    }
+  }
 
   updateInteractPrompt();
 
@@ -4144,6 +4381,20 @@ function sendChat() {
   input.value =
     "";
 }
+
+// Wire Quick-Chat chips for rapid mobile / meeting communication
+document.querySelectorAll(".qc-chip").forEach((chip) => {
+  chip.addEventListener("click", () => {
+    const msg = chip.getAttribute("data-msg");
+    if (!msg) return;
+    Haptics.tap();
+    const input = el("chat-input");
+    if (input) {
+      input.value = msg;
+      sendChat();
+    }
+  });
+});
 
 
 function appendChat(entry) {

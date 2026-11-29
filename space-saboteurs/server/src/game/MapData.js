@@ -583,6 +583,12 @@ const SABOTAGE_TYPES = {
     timerMs: 15000,
     fixRooms: [],
   },
+
+  gravity: {
+    label: "Zero-G Gravity Loss",
+    timerMs: 45000,
+    fixRooms: ["reactor"],
+  },
 };
 
 // ============================================================

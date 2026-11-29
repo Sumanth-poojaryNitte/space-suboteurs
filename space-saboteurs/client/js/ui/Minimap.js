@@ -391,51 +391,8 @@ export class Minimap {
   }
 
   drawBodies(bodies) {
-    if (!Array.isArray(bodies)) {
-      return;
-    }
-
-    const ctx = this.ctx;
-
-    if (!ctx) return;
-
-    ctx.save();
-
-    bodies.forEach(
-      (body) => {
-        if (!body) return;
-
-        const p =
-          this.worldToMap(
-            body.x,
-            body.y
-          );
-
-        ctx.fillStyle =
-          "#ff4757";
-
-        ctx.beginPath();
-
-        ctx.arc(
-          p.x,
-          p.y,
-          2.5,
-          0,
-          Math.PI * 2
-        );
-
-        ctx.fill();
-
-        ctx.strokeStyle =
-          "rgba(255,70,80,0.8)";
-
-        ctx.lineWidth = 1;
-
-        ctx.stroke();
-      }
-    );
-
-    ctx.restore();
+    // Hidden: Dead bodies are not revealed on the minimap to preserve horror and discovery
+    return;
   }
 
   drawSabotage(sabotage) {
@@ -491,93 +448,30 @@ export class Minimap {
   }
 
   drawPlayers(players) {
-    if (!Array.isArray(players)) {
-      return;
-    }
+    // Hidden: The map shows ONLY the station map of Space Saboteurs, never other player locations
+    return;
+  }
 
+  drawLocalPlayer(player) {
+    if (!player) return;
     const ctx = this.ctx;
-
     if (!ctx) return;
 
-    players.forEach(
-      (player) => {
-        if (!player) return;
+    const p = this.worldToMap(player.x, player.y);
 
-        if (player.connected === false) {
-          return;
-        }
+    ctx.save();
+    // High-visibility player location beacon on the station layout
+    ctx.shadowColor = "#00f0ff";
+    ctx.shadowBlur = 8;
+    ctx.fillStyle = "#ffffff";
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, 3.5, 0, Math.PI * 2);
+    ctx.fill();
 
-        const p =
-          this.worldToMap(
-            player.x,
-            player.y
-          );
-
-        const isSelf =
-          player.id === this.playerId;
-
-        const radius =
-          isSelf ? 3.5 : 2.7;
-
-        ctx.save();
-
-        if (!player.alive) {
-          ctx.fillStyle =
-            "rgba(120,120,120,0.5)";
-
-          ctx.beginPath();
-
-          ctx.arc(
-            p.x,
-            p.y,
-            radius,
-            0,
-            Math.PI * 2
-          );
-
-          ctx.fill();
-
-          ctx.restore();
-
-          return;
-        }
-
-        if (isSelf) {
-          ctx.shadowColor =
-            "#ffffff";
-
-          ctx.shadowBlur = 7;
-        }
-
-        ctx.fillStyle =
-          player.color ||
-          "#4dabf7";
-
-        ctx.beginPath();
-
-        ctx.arc(
-          p.x,
-          p.y,
-          radius,
-          0,
-          Math.PI * 2
-        );
-
-        ctx.fill();
-
-        ctx.strokeStyle =
-          isSelf
-            ? "#ffffff"
-            : "rgba(255,255,255,0.5)";
-
-        ctx.lineWidth =
-          isSelf ? 1.2 : 0.7;
-
-        ctx.stroke();
-
-        ctx.restore();
-      }
-    );
+    ctx.strokeStyle = "#00f0ff";
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+    ctx.restore();
   }
 
   drawPlayerArrow(player) {
@@ -854,15 +748,11 @@ export class Minimap {
       sabotage
     );
 
-    this.drawBodies(
-      bodies
-    );
-
-    this.drawPlayers(
-      players
-    );
-
+    // Only draw the local player's own position on the station map; never other players or dead bodies!
     if (localPlayer) {
+      this.drawLocalPlayer(
+        localPlayer
+      );
       this.drawPlayerArrow(
         localPlayer
       );

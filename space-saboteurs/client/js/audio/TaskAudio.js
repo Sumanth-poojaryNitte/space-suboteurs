@@ -278,4 +278,139 @@ export class TaskAudio {
       }
     }
   }
+
+  // ============================================================
+  // PROCEDURAL AMBIENT & GAMEPLAY AUDIO EFFECTS
+  // ============================================================
+
+  // Subtle metallic astronaut boot footstep on steel corridor floor
+  playFootstep() {
+    this._initContext();
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+
+    try {
+      // Steel impact low thud
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(110 + (Math.random() * 20 - 10), now);
+      osc.frequency.exponentialRampToValueAtTime(45, now + 0.06);
+
+      gain.gain.setValueAtTime(0.09, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
+
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.07);
+
+      // Boot sole scuff click
+      const click = this.ctx.createOscillator();
+      const clickGain = this.ctx.createGain();
+      click.type = "triangle";
+      click.frequency.setValueAtTime(1200, now);
+      click.frequency.exponentialRampToValueAtTime(300, now + 0.02);
+
+      clickGain.gain.setValueAtTime(0.04, now);
+      clickGain.gain.exponentialRampToValueAtTime(0.001, now + 0.02);
+
+      click.connect(clickGain);
+      clickGain.connect(this.ctx.destination);
+      click.start(now);
+      click.stop(now + 0.025);
+    } catch (e) {}
+  }
+
+  // Deep visceral sub-bass heartbeat (lub-dub) when saboteur is close
+  playHeartbeat() {
+    this._initContext();
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+
+    try {
+      // First thump (lub)
+      const osc1 = this.ctx.createOscillator();
+      const gain1 = this.ctx.createGain();
+      osc1.type = "sine";
+      osc1.frequency.setValueAtTime(65, now);
+      osc1.frequency.exponentialRampToValueAtTime(35, now + 0.12);
+
+      gain1.gain.setValueAtTime(0.24, now);
+      gain1.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+
+      osc1.connect(gain1);
+      gain1.connect(this.ctx.destination);
+      osc1.start(now);
+      osc1.stop(now + 0.13);
+
+      // Second thump (dub)
+      const osc2 = this.ctx.createOscillator();
+      const gain2 = this.ctx.createGain();
+      osc2.type = "sine";
+      osc2.frequency.setValueAtTime(75, now + 0.16);
+      osc2.frequency.exponentialRampToValueAtTime(38, now + 0.30);
+
+      gain2.gain.setValueAtTime(0.20, now + 0.16);
+      gain2.gain.exponentialRampToValueAtTime(0.001, now + 0.30);
+
+      osc2.connect(gain2);
+      gain2.connect(this.ctx.destination);
+      osc2.start(now + 0.16);
+      osc2.stop(now + 0.31);
+    } catch (e) {}
+  }
+
+  // Pneumatic air vent whoosh sound when entering or exiting vents
+  playVent() {
+    this.playHiss(0.28);
+    this.playBeep(240, 0.18, "triangle", 0.12);
+  }
+
+  // Emergency alarm siren pulse
+  playAlarm() {
+    this._initContext();
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+
+    try {
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = "sawtooth";
+      osc.frequency.setValueAtTime(880, now);
+      osc.frequency.linearRampToValueAtTime(620, now + 0.28);
+
+      gain.gain.setValueAtTime(0.12, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.30);
+
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.31);
+    } catch (e) {}
+  }
+
+  // Ethereal Zero-G gravity loss chime
+  playZeroG() {
+    this._initContext();
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+
+    try {
+      [440, 554.37, 659.25, 880].forEach((freq, idx) => {
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(freq, now + idx * 0.08);
+
+        gain.gain.setValueAtTime(0.08, now + idx * 0.08);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.08 + 0.4);
+
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now + idx * 0.08);
+        osc.stop(now + idx * 0.08 + 0.42);
+      });
+    } catch (e) {}
+  }
 }
