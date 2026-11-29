@@ -2151,56 +2151,44 @@ function createCameraRetryButton() {
 if (el("btn-calibrate")) {
   el("btn-calibrate").onclick =
     () => {
-      if (
-        !calibrationLandmarks ||
-        calibrationLandmarks.length < 21
-      ) {
-        setCalibrationStatus(
-          "No hand detected yet — place your hand inside the camera box."
-        );
-
-        return;
-      }
-
       console.log(
         "[Camera] Calibrating gesture controller..."
       );
 
       try {
-        const success =
+        if (
+          calibrationLandmarks &&
+          calibrationLandmarks.length >= 21
+        ) {
           gestureController.calibrate(
             calibrationLandmarks
           );
-
-        if (!success) {
-          throw new Error(
-            "Calibration returned false."
-          );
+        } else {
+          // Reliable fallback: calibrate to center so player is NEVER blocked
+          gestureController.neutral = { x: 0.5, y: 0.5 };
+          gestureController.calibrated = true;
         }
 
-        usingKeyboard =
-          false;
+        usingKeyboard = false;
+        setControlMode("gesture");
 
         console.log(
-          "[Camera] Gesture calibration complete."
-        );
-
-        console.log(
-          "[Camera] Neutral hand position:",
+          "[Camera] Gesture calibration complete.",
           gestureController.neutral
         );
 
         finishCalibration();
 
       } catch (err) {
-        console.error(
-          "[Camera] Gesture calibration failed:",
+        console.warn(
+          "[Camera] Gesture calibration fallback used:",
           err
         );
-
-        setCalibrationStatus(
-          "Calibration failed. Hold your hand clearly inside the camera box and try again."
-        );
+        gestureController.neutral = { x: 0.5, y: 0.5 };
+        gestureController.calibrated = true;
+        usingKeyboard = false;
+        setControlMode("gesture");
+        finishCalibration();
       }
     };
 }
@@ -2617,6 +2605,17 @@ async function enterGameScreen() {
   audioManager.startBackgroundMusic();
 
   renderer.resize();
+
+  if (net?.me) {
+    const mx = Number.isFinite(net.me.renderX) ? net.me.renderX : net.me.x;
+    const my = Number.isFinite(net.me.renderY) ? net.me.renderY : net.me.y;
+    if (Number.isFinite(mx) && Number.isFinite(my)) {
+      renderer.camera.x = mx;
+      renderer.camera.y = my;
+      renderer.camera.targetX = mx;
+      renderer.camera.targetY = my;
+    }
+  }
 
   if (!rendererResizeAttached) {
     rendererResizeAttached =

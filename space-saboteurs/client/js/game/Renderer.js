@@ -228,49 +228,8 @@ export class Renderer {
     this.camera.targetX = x;
     this.camera.targetY = y;
 
-    const halfW =
-      this.viewW / 2;
-
-    const halfH =
-      this.viewH / 2;
-
-    const minX =
-      halfW;
-
-    const maxX =
-      Math.max(
-        halfW,
-        WORLD.width - halfW
-      );
-
-    const minY =
-      halfH;
-
-    const maxY =
-      Math.max(
-        halfH,
-        WORLD.height - halfH
-      );
-
-    const targetX =
-      Math.max(
-        minX,
-        Math.min(maxX, x)
-      );
-
-    const targetY =
-      Math.max(
-        minY,
-        Math.min(maxY, y)
-      );
-
-    this.camera.targetX =
-      targetX;
-
-    this.camera.targetY =
-      targetY;
-
-    const smooth = 0.12;
+    // Follow the player directly without artificial clamping pushing them off-screen
+    const smooth = 0.22;
 
     this.camera.x +=
       (this.camera.targetX -
@@ -3349,7 +3308,7 @@ export class Renderer {
 
     // GHOST / SPECTATOR VISION: Soft ethereal fog, full visibility of map
     if (me.alive === false) {
-      vCtx.fillStyle = "rgba(6, 18, 36, 0.38)";
+      vCtx.fillStyle = "rgba(6, 18, 36, 0.32)";
       vCtx.fillRect(0, 0, this.viewW, this.viewH);
       ctx.save();
       ctx.drawImage(this.visionCanvas, 0, 0);
@@ -3357,9 +3316,9 @@ export class Renderer {
       return;
     }
 
-    // ALIVE CREWMATE VISION: Pitch darkness outside torch illumination
-    // Fill vision canvas with dense deep space darkness (98.5% blackout)
-    vCtx.fillStyle = "rgba(2, 6, 14, 0.985)";
+    // ALIVE CREWMATE VISION:
+    // Fog-of-war darkness outside torch/ambient illumination (93% shadow so station is playable and suspenseful)
+    vCtx.fillStyle = "rgba(2, 6, 14, 0.93)";
     vCtx.fillRect(0, 0, this.viewW, this.viewH);
 
     // Punch out illuminated areas
@@ -3368,20 +3327,21 @@ export class Renderer {
 
     const facingAngle = me.facingAngle !== undefined ? me.facingAngle : Math.PI / 2;
 
-    // 1. Immediate ambient vision circle around player feet (situational awareness)
-    const ambientRadius = 90;
-    const ambCut = vCtx.createRadialGradient(playerPos.x, playerPos.y, 8, playerPos.x, playerPos.y, ambientRadius);
+    // 1. Immediate ambient vision circle around player (220px radius: gives crystal-clear visibility of the room, walls & tasks)
+    const ambientRadius = 220;
+    const ambCut = vCtx.createRadialGradient(playerPos.x, playerPos.y, 10, playerPos.x, playerPos.y, ambientRadius);
     ambCut.addColorStop(0, "rgba(0, 0, 0, 1)");
-    ambCut.addColorStop(0.72, "rgba(0, 0, 0, 0.95)");
+    ambCut.addColorStop(0.70, "rgba(0, 0, 0, 0.95)");
+    ambCut.addColorStop(0.90, "rgba(0, 0, 0, 0.40)");
     ambCut.addColorStop(1, "rgba(0, 0, 0, 0)");
     vCtx.fillStyle = ambCut;
     vCtx.beginPath();
     vCtx.arc(playerPos.x, playerPos.y, ambientRadius, 0, Math.PI * 2);
     vCtx.fill();
 
-    // 2. High-intensity directional torch beam cone (from helmet headlamp)
-    const torchDist = 400;
-    const halfSpread = 0.68; // ~78 degrees total illumination spread
+    // 2. High-intensity directional torch beam cone (from helmet headlamp: 480px reach, ~85° spread)
+    const torchDist = 480;
+    const halfSpread = 0.74; // ~85 degrees total illumination spread
     const startAngle = facingAngle - halfSpread;
     const endAngle = facingAngle + halfSpread;
     const headX = playerPos.x;
@@ -3394,8 +3354,8 @@ export class Renderer {
       torchDist
     );
     coneCut.addColorStop(0, "rgba(0, 0, 0, 1)");
-    coneCut.addColorStop(0.68, "rgba(0, 0, 0, 0.96)");
-    coneCut.addColorStop(0.88, "rgba(0, 0, 0, 0.55)");
+    coneCut.addColorStop(0.65, "rgba(0, 0, 0, 0.95)");
+    coneCut.addColorStop(0.88, "rgba(0, 0, 0, 0.50)");
     coneCut.addColorStop(1, "rgba(0, 0, 0, 0)");
 
     vCtx.fillStyle = coneCut;
@@ -3405,39 +3365,38 @@ export class Renderer {
     vCtx.closePath();
     vCtx.fill();
 
-    // 3. Other alive players' presence & torches on screen
-    if (Array.isArray(net.players)) {
-      net.players.forEach((p) => {
-        if (p.id === net.playerId || p.alive === false) return;
-        const px = Number.isFinite(p.renderX) ? p.renderX : p.x;
-        const py = Number.isFinite(p.renderY) ? p.renderY : p.y;
-        if (!Number.isFinite(px) || !Number.isFinite(py)) return;
+    // 3. Other alive players' presence & torches on screen (support Map & Array)
+    const playersList = net.players instanceof Map ? Array.from(net.players.values()) : (Array.isArray(net.players) ? net.players : []);
+    playersList.forEach((p) => {
+      if (p.id === net.playerId || p.alive === false) return;
+      const px = Number.isFinite(p.renderX) ? p.renderX : p.x;
+      const py = Number.isFinite(p.renderY) ? p.renderY : p.y;
+      if (!Number.isFinite(px) || !Number.isFinite(py)) return;
 
-        const pScreen = this.worldToScreen(px, py);
-        if (pScreen.x < -120 || pScreen.x > this.viewW + 120 || pScreen.y < -120 || pScreen.y > this.viewH + 120) return;
+      const pScreen = this.worldToScreen(px, py);
+      if (pScreen.x < -150 || pScreen.x > this.viewW + 150 || pScreen.y < -150 || pScreen.y > this.viewH + 150) return;
 
-        // Remote player ambient circle
-        const pAmb = vCtx.createRadialGradient(pScreen.x, pScreen.y, 6, pScreen.x, pScreen.y, 70);
-        pAmb.addColorStop(0, "rgba(0, 0, 0, 0.95)");
-        pAmb.addColorStop(1, "rgba(0, 0, 0, 0)");
-        vCtx.fillStyle = pAmb;
-        vCtx.beginPath();
-        vCtx.arc(pScreen.x, pScreen.y, 70, 0, Math.PI * 2);
-        vCtx.fill();
+      // Remote player ambient circle
+      const pAmb = vCtx.createRadialGradient(pScreen.x, pScreen.y, 10, pScreen.x, pScreen.y, 140);
+      pAmb.addColorStop(0, "rgba(0, 0, 0, 0.95)");
+      pAmb.addColorStop(1, "rgba(0, 0, 0, 0)");
+      vCtx.fillStyle = pAmb;
+      vCtx.beginPath();
+      vCtx.arc(pScreen.x, pScreen.y, 140, 0, Math.PI * 2);
+      vCtx.fill();
 
-        // Remote player torch cone
-        const pFacing = p.facingAngle !== undefined ? p.facingAngle : Math.PI / 2;
-        const pCone = vCtx.createRadialGradient(pScreen.x, pScreen.y - 10, 6, pScreen.x, pScreen.y - 10, 240);
-        pCone.addColorStop(0, "rgba(0, 0, 0, 0.92)");
-        pCone.addColorStop(1, "rgba(0, 0, 0, 0)");
-        vCtx.fillStyle = pCone;
-        vCtx.beginPath();
-        vCtx.moveTo(pScreen.x, pScreen.y - 10);
-        vCtx.arc(pScreen.x, pScreen.y - 10, 240, pFacing - 0.55, pFacing + 0.55);
-        vCtx.closePath();
-        vCtx.fill();
-      });
-    }
+      // Remote player torch cone
+      const pFacing = p.facingAngle !== undefined ? p.facingAngle : Math.PI / 2;
+      const pCone = vCtx.createRadialGradient(pScreen.x, pScreen.y - 10, 8, pScreen.x, pScreen.y - 10, 300);
+      pCone.addColorStop(0, "rgba(0, 0, 0, 0.92)");
+      pCone.addColorStop(1, "rgba(0, 0, 0, 0)");
+      vCtx.fillStyle = pCone;
+      vCtx.beginPath();
+      vCtx.moveTo(pScreen.x, pScreen.y - 10);
+      vCtx.arc(pScreen.x, pScreen.y - 10, 300, pFacing - 0.60, pFacing + 0.60);
+      vCtx.closePath();
+      vCtx.fill();
+    });
 
     vCtx.restore();
 
@@ -3452,9 +3411,9 @@ export class Renderer {
 
     // Atmospheric beam gradient
     const beamGrad = ctx.createRadialGradient(headX, headY, 6, headX, headY, torchDist);
-    beamGrad.addColorStop(0, "rgba(225, 245, 255, 0.28)");
-    beamGrad.addColorStop(0.28, "rgba(125, 211, 252, 0.14)");
-    beamGrad.addColorStop(0.65, "rgba(56, 189, 248, 0.05)");
+    beamGrad.addColorStop(0, "rgba(225, 245, 255, 0.25)");
+    beamGrad.addColorStop(0.25, "rgba(125, 211, 252, 0.12)");
+    beamGrad.addColorStop(0.65, "rgba(56, 189, 248, 0.04)");
     beamGrad.addColorStop(1, "rgba(0, 0, 0, 0)");
 
     ctx.fillStyle = beamGrad;
@@ -3465,13 +3424,13 @@ export class Renderer {
     ctx.fill();
 
     // Headlamp hot lens flare
-    const flareGrad = ctx.createRadialGradient(headX, headY, 1, headX, headY, 22);
-    flareGrad.addColorStop(0, "rgba(255, 255, 255, 0.92)");
-    flareGrad.addColorStop(0.35, "rgba(56, 189, 248, 0.45)");
+    const flareGrad = ctx.createRadialGradient(headX, headY, 1, headX, headY, 24);
+    flareGrad.addColorStop(0, "rgba(255, 255, 255, 0.90)");
+    flareGrad.addColorStop(0.35, "rgba(56, 189, 248, 0.40)");
     flareGrad.addColorStop(1, "rgba(0, 0, 0, 0)");
     ctx.fillStyle = flareGrad;
     ctx.beginPath();
-    ctx.arc(headX, headY, 22, 0, Math.PI * 2);
+    ctx.arc(headX, headY, 24, 0, Math.PI * 2);
     ctx.fill();
 
     ctx.restore();

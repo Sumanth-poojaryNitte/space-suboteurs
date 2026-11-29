@@ -232,12 +232,12 @@ export class HandTracker {
       this.hands.setOptions({
         maxNumHands: 1,
 
-        // 0 = fastest
-        // 1 = better accuracy
-        modelComplexity: 1,
+        // 0 = fastest lite model (~1.5MB instead of 12MB, loads instantly)
+        modelComplexity: 0,
 
-        minDetectionConfidence: 0.55,
-        minTrackingConfidence: 0.50
+        // Lower threshold ensures instant detection in all room lighting
+        minDetectionConfidence: 0.35,
+        minTrackingConfidence: 0.35
       });
 
       // -----------------------------------------------------
