@@ -3,6 +3,7 @@ import {
   ROOMS,
   CORRIDORS,
   TASKS,
+  VENTS,
   roomAt,
 } from "./MapData.js";
 
@@ -366,6 +367,8 @@ export class Renderer {
     );
 
     this.drawObstacles();
+
+    this.drawVents();
 
     this.drawTasks(
       localTasks
@@ -2187,6 +2190,50 @@ export class Renderer {
   }
 
   // ============================================================
+  // VENTS
+  // ============================================================
+
+  drawVents() {
+    const ctx = this.ctx;
+    const vents = VENTS || [];
+
+    vents.forEach((v) => {
+      ctx.save();
+      ctx.translate(v.x, v.y);
+
+      // Floor metal plate cutout
+      ctx.fillStyle = "#0f172a";
+      ctx.beginPath();
+      ctx.roundRect(-16, -12, 32, 24, 4);
+      ctx.fill();
+
+      // Vent grate border
+      ctx.strokeStyle = "#475569";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      // Slats
+      ctx.strokeStyle = "#1e293b";
+      ctx.lineWidth = 2;
+      for (let i = -8; i <= 8; i += 4) {
+        ctx.beginPath();
+        ctx.moveTo(i, -8);
+        ctx.lineTo(i, 8);
+        ctx.stroke();
+      }
+
+      // Neon active LED indicator
+      const pulse = 0.5 + Math.sin(this.visualTime * 3) * 0.3;
+      ctx.fillStyle = `rgba(6, 182, 212, ${pulse})`;
+      ctx.beginPath();
+      ctx.arc(0, 0, 2.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.restore();
+    });
+  }
+
+  // ============================================================
   // DOORS
   // ============================================================
 
@@ -2893,10 +2940,13 @@ export class Renderer {
       ctx.shadowBlur = 18;
     }
 
+    // Comms Jammer check: scrambles identity & color for other players
+    const isJammed = net.sabotage && net.sabotage.type === "comms_jammer" && !isLocal;
+    const bodyColor = isJammed ? "rgba(100, 116, 139, 0.88)" : (player.color || "#38bdf8");
+
     // Body
     ctx.fillStyle =
-      player.color ||
-      "#38bdf8";
+      bodyColor;
 
     ctx.beginPath();
 
@@ -2921,8 +2971,7 @@ export class Renderer {
 
     // Backpack
     ctx.fillStyle =
-      player.color ||
-      "#38bdf8";
+      bodyColor;
 
     ctx.fillRect(
       -21,
@@ -3040,6 +3089,72 @@ export class Renderer {
     }
     ctx.restore();
 
+    // ==========================================================
+    // COSMETIC UNLOCKABLE HATS
+    // ==========================================================
+    const hat = player.hat;
+    if (hat && hat !== "none") {
+      ctx.save();
+      if (hat === "antenna") {
+        ctx.strokeStyle = "#94a3b8";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(0, -20);
+        ctx.lineTo(0, -32);
+        ctx.stroke();
+
+        const pingGlow = 0.6 + Math.sin(this.visualTime * 6) * 0.4;
+        ctx.fillStyle = `rgba(239, 68, 68, ${pingGlow})`;
+        ctx.shadowColor = "#ef4444";
+        ctx.shadowBlur = 8;
+        ctx.beginPath();
+        ctx.arc(0, -34, 3, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (hat === "chef") {
+        ctx.fillStyle = "#ffffff";
+        ctx.strokeStyle = "#cbd5e1";
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.roundRect(-9, -28, 18, 9, 2);
+        ctx.arc(-5, -30, 5, 0, Math.PI * 2);
+        ctx.arc(0, -33, 6, 0, Math.PI * 2);
+        ctx.arc(5, -30, 5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      } else if (hat === "catears") {
+        ctx.fillStyle = "#ec4899";
+        ctx.strokeStyle = "#be185d";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(-11, -21);
+        ctx.lineTo(-7, -32);
+        ctx.lineTo(-3, -21);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(3, -21);
+        ctx.lineTo(7, -32);
+        ctx.lineTo(11, -21);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      } else if (hat === "horns") {
+        ctx.fillStyle = "#dc2626";
+        ctx.beginPath();
+        ctx.moveTo(-9, -20);
+        ctx.quadraticCurveTo(-15, -30, -10, -34);
+        ctx.quadraticCurveTo(-5, -28, -5, -20);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(9, -20);
+        ctx.quadraticCurveTo(15, -30, 10, -34);
+        ctx.quadraticCurveTo(5, -28, 5, -20);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
     // Feet
     ctx.fillStyle =
       "#18232d";
@@ -3065,8 +3180,7 @@ export class Renderer {
     ctx.fill();
 
     // Name
-    ctx.fillStyle =
-      "#ffffff";
+    ctx.fillStyle = isJammed ? "#f97316" : "#ffffff";
 
     ctx.font =
       "bold 12px 'Segoe UI', Arial";
@@ -3078,8 +3192,7 @@ export class Renderer {
       "alphabetic";
 
     ctx.fillText(
-      player.name ||
-        "Player",
+      isJammed ? "??? [JAMMED]" : (player.name || "Player"),
       0,
       -25
     );
@@ -3306,18 +3419,48 @@ export class Renderer {
     ctx.save();
     ctx.globalCompositeOperation = "screen";
 
-    const torchDist = 520;
-    const halfSpread = 0.72; // ~82 degree cone
+    const isElectricalSabotaged = net.sabotage && net.sabotage.type === "electrical";
+    const isSaboteur = me.role === "IMPOSTER" || me.role === "saboteur" || net.role === "IMPOSTER";
+    const isBlind = isElectricalSabotaged && !isSaboteur;
+
+    const flicker = isBlind ? Math.sin(this.visualTime * 20) * 15 : 0;
+    const torchDist = isBlind ? Math.max(75, 120 + flicker) : 520;
+    const haloRadius = isBlind ? 65 : 160;
+    const clearRadius = isBlind ? 70 : 180;
+    const darkRadius = isBlind ? 190 : 540;
+
+    const halfSpread = isBlind ? 0.55 : 0.72; // narrower cone during power blackout
     const startAngle = facingAngle - halfSpread;
     const endAngle = facingAngle + halfSpread;
 
-    // Atmospheric volumetric beam from player's helmet torch
+    // Atmospheric volumetric beam from player's helmet torch (supports custom colors)
     const beamGrad = ctx.createRadialGradient(headX, headY, 6, headX, headY, torchDist);
-    beamGrad.addColorStop(0, "rgba(235, 250, 255, 0.70)");
-    beamGrad.addColorStop(0.20, "rgba(180, 235, 255, 0.45)");
-    beamGrad.addColorStop(0.55, "rgba(80, 190, 255, 0.20)");
-    beamGrad.addColorStop(0.85, "rgba(30, 140, 240, 0.06)");
-    beamGrad.addColorStop(1, "rgba(0, 0, 0, 0)");
+    if (isBlind) {
+      beamGrad.addColorStop(0, "rgba(255, 120, 120, 0.85)");
+      beamGrad.addColorStop(0.35, "rgba(239, 68, 68, 0.40)");
+      beamGrad.addColorStop(1, "rgba(0, 0, 0, 0)");
+    } else if (me.torchColor === "red") {
+      beamGrad.addColorStop(0, "rgba(255, 130, 130, 0.80)");
+      beamGrad.addColorStop(0.20, "rgba(248, 113, 113, 0.50)");
+      beamGrad.addColorStop(0.55, "rgba(220, 38, 38, 0.25)");
+      beamGrad.addColorStop(1, "rgba(0, 0, 0, 0)");
+    } else if (me.torchColor === "green") {
+      beamGrad.addColorStop(0, "rgba(167, 243, 208, 0.80)");
+      beamGrad.addColorStop(0.20, "rgba(52, 211, 153, 0.50)");
+      beamGrad.addColorStop(0.55, "rgba(16, 185, 129, 0.25)");
+      beamGrad.addColorStop(1, "rgba(0, 0, 0, 0)");
+    } else if (me.torchColor === "gold") {
+      beamGrad.addColorStop(0, "rgba(254, 240, 138, 0.80)");
+      beamGrad.addColorStop(0.20, "rgba(251, 191, 36, 0.50)");
+      beamGrad.addColorStop(0.55, "rgba(217, 119, 6, 0.25)");
+      beamGrad.addColorStop(1, "rgba(0, 0, 0, 0)");
+    } else {
+      beamGrad.addColorStop(0, "rgba(235, 250, 255, 0.70)");
+      beamGrad.addColorStop(0.20, "rgba(180, 235, 255, 0.45)");
+      beamGrad.addColorStop(0.55, "rgba(80, 190, 255, 0.20)");
+      beamGrad.addColorStop(0.85, "rgba(30, 140, 240, 0.06)");
+      beamGrad.addColorStop(1, "rgba(0, 0, 0, 0)");
+    }
 
     ctx.fillStyle = beamGrad;
     ctx.beginPath();
@@ -3327,13 +3470,13 @@ export class Renderer {
     ctx.fill();
 
     // Clear immediate halo around player
-    const halo = ctx.createRadialGradient(playerPos.x, playerPos.y, 0, playerPos.x, playerPos.y, 160);
-    halo.addColorStop(0, "rgba(220, 245, 255, 0.35)");
-    halo.addColorStop(0.5, "rgba(120, 210, 255, 0.15)");
+    const halo = ctx.createRadialGradient(playerPos.x, playerPos.y, 0, playerPos.x, playerPos.y, haloRadius);
+    halo.addColorStop(0, isBlind ? "rgba(255, 100, 100, 0.45)" : "rgba(220, 245, 255, 0.35)");
+    halo.addColorStop(0.5, isBlind ? "rgba(239, 68, 68, 0.20)" : "rgba(120, 210, 255, 0.15)");
     halo.addColorStop(1, "rgba(0, 0, 0, 0)");
     ctx.fillStyle = halo;
     ctx.beginPath();
-    ctx.arc(playerPos.x, playerPos.y, 160, 0, Math.PI * 2);
+    ctx.arc(playerPos.x, playerPos.y, haloRadius, 0, Math.PI * 2);
     ctx.fill();
 
     // Headlamp hot lens flare
@@ -3376,8 +3519,8 @@ export class Renderer {
     // ==========================================================
     ctx.save();
     const darkness = ctx.createRadialGradient(
-      playerPos.x, playerPos.y, 180,
-      playerPos.x, playerPos.y, 540
+      playerPos.x, playerPos.y, clearRadius,
+      playerPos.x, playerPos.y, darkRadius
     );
     darkness.addColorStop(0, "rgba(0, 0, 0, 0)");          // 100% crystal clear around player & room!
     darkness.addColorStop(0.35, "rgba(2, 6, 14, 0.20)");   // Gentle shadow transition
@@ -3552,6 +3695,28 @@ export class Renderer {
         ctx.beginPath();
         ctx.arc(px, py, 2.5, 0, Math.PI * 2);
         ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    // ----------------------------------------------------------
+    // Comms Jammer Holographic Interference
+    // ----------------------------------------------------------
+    if (sabotage.type === "comms_jammer") {
+      ctx.save();
+      const pulse = 0.08 + Math.sin(this.visualTime * 5) * 0.03;
+      ctx.fillStyle = `rgba(234, 88, 12, ${pulse})`;
+      ctx.fillRect(0, 0, this.viewW, this.viewH);
+
+      ctx.strokeStyle = "rgba(249, 115, 22, 0.65)";
+      ctx.lineWidth = 3;
+      ctx.strokeRect(2, 2, this.viewW - 4, this.viewH - 4);
+
+      ctx.fillStyle = "rgba(255, 255, 255, 0.06)";
+      for (let y = 0; y < this.viewH; y += 6) {
+        if ((y + Math.floor(this.visualTime * 35)) % 12 === 0) {
+          ctx.fillRect(0, y, this.viewW, 2);
+        }
       }
       ctx.restore();
     }

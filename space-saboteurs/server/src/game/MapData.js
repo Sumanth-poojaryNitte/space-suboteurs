@@ -589,6 +589,12 @@ const SABOTAGE_TYPES = {
     timerMs: 45000,
     fixRooms: ["reactor"],
   },
+
+  comms_jammer: {
+    label: "Comms Jammer",
+    timerMs: 45000,
+    fixRooms: ["communications"],
+  },
 };
 
 // ============================================================

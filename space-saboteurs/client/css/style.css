@@ -573,6 +573,18 @@ h1.title {
   color: #3498db;
 }
 
+#role-badge.engineer {
+  color: #06b6d4;
+}
+
+#role-badge.scientist {
+  color: #10b981;
+}
+
+#role-badge.jester {
+  color: #eab308;
+}
+
 #task-progress {
   background: rgba(10, 13, 22, 0.8);
   padding: 6px 10px;

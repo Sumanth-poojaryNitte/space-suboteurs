@@ -575,6 +575,19 @@ export const TASKS = [
 ];
 
 // ------------------------------------------------------------
+// VENTILATION SYSTEM (Used by Imposters & Engineers)
+// ------------------------------------------------------------
+
+export const VENTS = [
+  { id: "vent-cafeteria", x: 740, y: 120, label: "Cafeteria Vent", targetId: "vent-admin" },
+  { id: "vent-admin", x: 1240, y: 240, label: "Admin Vent", targetId: "vent-cafeteria" },
+  { id: "vent-electrical", x: 200, y: 510, label: "Electrical Vent", targetId: "vent-medbay" },
+  { id: "vent-medbay", x: 490, y: 620, label: "Medbay Vent", targetId: "vent-electrical" },
+  { id: "vent-reactor", x: 100, y: 250, label: "Reactor Vent", targetId: "vent-security" },
+  { id: "vent-security", x: 840, y: 600, label: "Security Vent", targetId: "vent-reactor" },
+];
+
+// ------------------------------------------------------------
 // SABOTAGE
 // ------------------------------------------------------------
 
@@ -585,6 +598,7 @@ export const SABOTAGE_ROOMS = {
   communications: ["communications"],
   doors: [],
   gravity: ["reactor"],
+  comms_jammer: ["communications"],
 };
 
 // ------------------------------------------------------------
@@ -668,4 +682,156 @@ export function nearestRoom(x, y) {
   }
 
   return nearest;
+}
+
+// ============================================================
+// SOLID WALL & BOUNDARY COLLISION DETECTION
+// Enforces exact same physics restrictions in solo play as multiplayer
+// ============================================================
+
+export function pointInRect(x, y, rect) {
+  return (
+    x >= rect.x &&
+    x <= rect.x + rect.w &&
+    y >= rect.y &&
+    y <= rect.y + rect.h
+  );
+}
+
+export function circleIntersectsRect(x, y, radius, rect) {
+  const closestX = Math.max(
+    rect.x,
+    Math.min(x, rect.x + rect.w)
+  );
+
+  const closestY = Math.max(
+    rect.y,
+    Math.min(y, rect.y + rect.h)
+  );
+
+  const dx = x - closestX;
+  const dy = y - closestY;
+
+  return dx * dx + dy * dy < radius * radius;
+}
+
+export const PLAYABLE_AREAS = [
+  ...Object.values(ROOMS),
+  ...CORRIDORS,
+];
+
+export function pointInPlayableArea(x, y) {
+  return PLAYABLE_AREAS.some((rect) =>
+    pointInRect(x, y, rect)
+  );
+}
+
+export function circleInsidePlayableArea(x, y, radius = 14) {
+  if (!pointInPlayableArea(x, y)) {
+    return false;
+  }
+
+  const samples = 24;
+  for (let i = 0; i < samples; i++) {
+    const angle = (Math.PI * 2 * i) / samples;
+    const px = x + Math.cos(angle) * radius;
+    const py = y + Math.sin(angle) * radius;
+
+    if (!pointInPlayableArea(px, py)) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
+export function walkableAt(x, y, radius = 14) {
+  if (!circleInsidePlayableArea(x, y, radius)) {
+    return false;
+  }
+
+  for (const obstacle of OBSTACLES) {
+    if (circleIntersectsRect(x, y, radius, obstacle)) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
+export function clampToWalkable(x, y, radius = 14) {
+  if (walkableAt(x, y, radius)) {
+    return { x, y };
+  }
+
+  const maxDistance = 160;
+  const step = 4;
+
+  let best = null;
+  let bestDistance = Infinity;
+
+  for (let d = step; d <= maxDistance; d += step) {
+    const candidates = [
+      { x: x - d, y },
+      { x: x + d, y },
+      { x, y: y - d },
+      { x, y: y + d },
+      { x: x - d, y: y - d },
+      { x: x + d, y: y - d },
+      { x: x - d, y: y + d },
+      { x: x + d, y: y + d },
+    ];
+
+    for (const c of candidates) {
+      if (!walkableAt(c.x, c.y, radius)) continue;
+      const distSq = (c.x - x) ** 2 + (c.y - y) ** 2;
+      if (distSq < bestDistance) {
+        bestDistance = distSq;
+        best = c;
+      }
+    }
+
+    if (best) break;
+  }
+
+  if (best) return best;
+
+  for (const spawn of SPAWN_POINTS) {
+    if (walkableAt(spawn.x, spawn.y, radius)) {
+      return { x: spawn.x, y: spawn.y };
+    }
+  }
+
+  return {
+    x: Math.max(radius, Math.min(WORLD.width - radius, x)),
+    y: Math.max(radius, Math.min(WORLD.height - radius, y)),
+  };
+}
+
+export function resolvePlayerMovement(x, y, nx, ny, radius = 14) {
+  let resolvedX = x;
+  let resolvedY = y;
+
+  nx = Math.max(radius, Math.min(WORLD.width - radius, nx));
+  ny = Math.max(radius, Math.min(WORLD.height - radius, ny));
+
+  // Horizontal movement check
+  if (walkableAt(nx, y, radius)) {
+    resolvedX = nx;
+  }
+
+  // Vertical movement check
+  if (walkableAt(resolvedX, ny, radius)) {
+    resolvedY = ny;
+  }
+
+  // If both blocked or stuck
+  if (!walkableAt(resolvedX, resolvedY, radius)) {
+    return clampToWalkable(resolvedX, resolvedY, radius);
+  }
+
+  return {
+    x: resolvedX,
+    y: resolvedY,
+  };
 }

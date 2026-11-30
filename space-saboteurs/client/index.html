@@ -312,6 +312,13 @@
       HOW TO PLAY
     </button>
 
+    <button
+      id="btn-wardrobe"
+      style="opacity: 0; animation-delay: 0.75s; background: linear-gradient(135deg, rgba(168, 85, 247, 0.3), rgba(147, 51, 234, 0.2)); border: 1px solid rgba(192, 132, 252, 0.5);"
+    >
+      WARDROBE & COSMETICS
+    </button>
+
   </div>
 
   <div
@@ -898,6 +905,20 @@
     </button>
 
     <button
+      id="btn-vent"
+      style="display:none; background: linear-gradient(135deg, rgba(6, 182, 212, 0.4), rgba(14, 116, 144, 0.3)); border-color: rgba(34, 211, 238, 0.6);"
+    >
+      VENT
+    </button>
+
+    <button
+      id="btn-vitals"
+      style="display:none; background: linear-gradient(135deg, rgba(16, 185, 129, 0.4), rgba(5, 150, 105, 0.3)); border-color: rgba(52, 211, 153, 0.6);"
+    >
+      VITALS
+    </button>
+
+    <button
       id="btn-meeting"
     >
       MEETING
@@ -1008,6 +1029,62 @@
 </div>
 
 <!-- =========================================================
+     SCIENTIST PORTABLE VITALS MONITOR MODAL
+     ========================================================= -->
+<div id="modal-vitals" class="modal-backdrop" style="display:none;">
+  <div class="modal" style="max-width: 440px;">
+    <h2>❤️ CREW BIOMETRIC VITALS</h2>
+    <p style="font-size:12px; color:#94a3b8; margin-bottom:10px;">Real-time biometric telemetry monitor</p>
+    <div id="vitals-grid" style="display: flex; flex-direction: column; gap: 8px; margin: 15px 0; max-height: 260px; overflow-y: auto;"></div>
+    <button id="btn-vitals-close" class="primary" style="width: 100%;">CLOSE MONITOR</button>
+  </div>
+</div>
+
+<!-- =========================================================
+     WARDROBE & COSMETICS CUSTOMIZER MODAL
+     ========================================================= -->
+<div id="modal-wardrobe" class="modal-backdrop" style="display:none;">
+  <div class="modal" style="max-width: 480px; text-align: center;">
+    <h2>🎨 ASTRONAUT CUSTOMIZER</h2>
+    <p style="font-size: 13px; color: #94a3b8; margin-bottom: 12px;">Customize your spacesuit, hat, and flashlight beam</p>
+
+    <!-- Suit Colors -->
+    <div style="font-size: 11px; font-weight: 700; color: #38bdf8; text-align: left; margin: 8px 0 4px;">SUIT COLOR:</div>
+    <div id="wardrobe-colors" style="display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; margin-bottom: 12px;">
+      <button type="button" class="wardrobe-color-btn" data-color="#3b82f6" style="background:#3b82f6; width:34px; height:34px; border-radius:50%; border:2px solid #fff; cursor:pointer;"></button>
+      <button type="button" class="wardrobe-color-btn" data-color="#ef4444" style="background:#ef4444; width:34px; height:34px; border-radius:50%; border:2px solid transparent; cursor:pointer;"></button>
+      <button type="button" class="wardrobe-color-btn" data-color="#10b981" style="background:#10b981; width:34px; height:34px; border-radius:50%; border:2px solid transparent; cursor:pointer;"></button>
+      <button type="button" class="wardrobe-color-btn" data-color="#06b6d4" style="background:#06b6d4; width:34px; height:34px; border-radius:50%; border:2px solid transparent; cursor:pointer;"></button>
+      <button type="button" class="wardrobe-color-btn" data-color="#f97316" style="background:#f97316; width:34px; height:34px; border-radius:50%; border:2px solid transparent; cursor:pointer;"></button>
+      <button type="button" class="wardrobe-color-btn" data-color="#ec4899" style="background:#ec4899; width:34px; height:34px; border-radius:50%; border:2px solid transparent; cursor:pointer;"></button>
+      <button type="button" class="wardrobe-color-btn" data-color="#8b5cf6" style="background:#8b5cf6; width:34px; height:34px; border-radius:50%; border:2px solid transparent; cursor:pointer;"></button>
+      <button type="button" class="wardrobe-color-btn" data-color="#eab308" style="background:#eab308; width:34px; height:34px; border-radius:50%; border:2px solid transparent; cursor:pointer;"></button>
+    </div>
+
+    <!-- Hats -->
+    <div style="font-size: 11px; font-weight: 700; color: #38bdf8; text-align: left; margin: 8px 0 4px;">HELMET HAT:</div>
+    <div id="wardrobe-hats" style="display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; margin-bottom: 12px;">
+      <button type="button" class="wardrobe-hat-btn active" data-hat="none" style="padding: 6px 12px; border-radius: 6px; font-size: 12px; cursor:pointer;">None</button>
+      <button type="button" class="wardrobe-hat-btn" data-hat="antenna" style="padding: 6px 12px; border-radius: 6px; font-size: 12px; cursor:pointer;">📡 Antenna</button>
+      <button type="button" class="wardrobe-hat-btn" data-hat="chef" style="padding: 6px 12px; border-radius: 6px; font-size: 12px; cursor:pointer;">👨‍🍳 Chef Hat</button>
+      <button type="button" class="wardrobe-hat-btn" data-hat="catears" style="padding: 6px 12px; border-radius: 6px; font-size: 12px; cursor:pointer;">🐱 Cat Ears</button>
+      <button type="button" class="wardrobe-hat-btn" data-hat="horns" style="padding: 6px 12px; border-radius: 6px; font-size: 12px; cursor:pointer;">😈 Horns</button>
+    </div>
+
+    <!-- Flashlight Beam -->
+    <div style="font-size: 11px; font-weight: 700; color: #38bdf8; text-align: left; margin: 8px 0 4px;">TORCH BEAM COLOR:</div>
+    <div id="wardrobe-torches" style="display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; margin-bottom: 16px;">
+      <button type="button" class="wardrobe-torch-btn active" data-torch="cyan" style="padding: 6px 12px; border-radius: 6px; font-size: 12px; background: rgba(6, 182, 212, 0.25); border-color:#06b6d4; cursor:pointer;">💎 Cyan Beam</button>
+      <button type="button" class="wardrobe-torch-btn" data-torch="red" style="padding: 6px 12px; border-radius: 6px; font-size: 12px; background: rgba(239, 68, 68, 0.25); border-color:#ef4444; cursor:pointer;">🔴 Infrared Red</button>
+      <button type="button" class="wardrobe-torch-btn" data-torch="green" style="padding: 6px 12px; border-radius: 6px; font-size: 12px; background: rgba(34, 197, 94, 0.25); border-color:#22c55e; cursor:pointer;">🟢 Emerald Green</button>
+      <button type="button" class="wardrobe-torch-btn" data-torch="gold" style="padding: 6px 12px; border-radius: 6px; font-size: 12px; background: rgba(245, 158, 11, 0.25); border-color:#f59e0b; cursor:pointer;">🟡 Warm Gold</button>
+    </div>
+
+    <button id="btn-wardrobe-close" class="primary" style="width: 100%;">EQUIP & SAVE</button>
+  </div>
+</div>
+
+<!-- =========================================================
      SABOTAGE MODAL
      ========================================================= -->
 
@@ -1056,6 +1133,20 @@
         data-sab="doors"
       >
         DOORS
+      </button>
+
+      <button
+        data-sab="gravity"
+        style="background: linear-gradient(135deg, rgba(147, 51, 234, 0.4), rgba(79, 70, 229, 0.3)); border-color: rgba(168, 85, 247, 0.6);"
+      >
+        ZERO-G
+      </button>
+
+      <button
+        data-sab="comms_jammer"
+        style="background: linear-gradient(135deg, rgba(234, 88, 12, 0.4), rgba(217, 119, 6, 0.3)); border-color: rgba(249, 115, 22, 0.6);"
+      >
+        JAMMER
       </button>
 
     </div>

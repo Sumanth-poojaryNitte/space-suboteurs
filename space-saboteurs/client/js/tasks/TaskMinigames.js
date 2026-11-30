@@ -132,6 +132,7 @@ export class TaskMinigames {
   }
 
   _cleanup() {
+    this.onCurrentTaskGesture = null;
     if (typeof this.activeCleanup === "function") {
       try {
         this.activeCleanup();
@@ -140,6 +141,26 @@ export class TaskMinigames {
     }
     if (this.audio && typeof this.audio.stopHarmonicHum === "function") {
       this.audio.stopHarmonicHum();
+    }
+  }
+
+  handleGesture(output) {
+    if (!this.isOpenState || !output) return;
+    const g = output.gesture || "NONE";
+
+    if (this.hintEl && g !== "NONE") {
+      let badge = this.hintEl.querySelector(".gesture-live-pill");
+      if (!badge) {
+        badge = document.createElement("span");
+        badge.className = "gesture-live-pill";
+        badge.style.cssText = "display:inline-block; margin-left:8px; padding:2px 8px; border-radius:12px; font-size:11px; font-weight:700; background:rgba(56,189,248,0.2); color:#38bdf8; border:1px solid rgba(56,189,248,0.4);";
+        this.hintEl.appendChild(badge);
+      }
+      badge.textContent = `🎥 ${g}`;
+    }
+
+    if (typeof this.onCurrentTaskGesture === "function") {
+      this.onCurrentTaskGesture(output);
     }
   }
 
@@ -344,6 +365,21 @@ export class TaskMinigames {
     };
 
     render();
+
+    this.onCurrentTaskGesture = (output) => {
+      if (output.movement && Math.abs(output.movement.x) > 0.05) {
+        sliderFreq.value = (parseFloat(sliderFreq.value) + output.movement.x * 0.05).toFixed(2);
+        updateControls();
+      }
+      if (output.movement && Math.abs(output.movement.y) > 0.05) {
+        sliderAmp.value = Math.round(parseFloat(sliderAmp.value) - output.movement.y * 1.5);
+        updateControls();
+      }
+      if (output.gesture === "OPEN_PALM" || output.gesture === "FIST") {
+        sliderPhase.value = (parseFloat(sliderPhase.value) + 5) % 360;
+        updateControls();
+      }
+    };
 
     this.activeCleanup = () => {
       if (animId) cancelAnimationFrame(animId);
@@ -560,6 +596,32 @@ export class TaskMinigames {
         this.audio.playZap();
       }
       this._handleSuccess();
+    };
+
+    let lastWireGestureTime = 0;
+    this.onCurrentTaskGesture = (output) => {
+      const g = output.gesture;
+      if (g === "SCISSORS" || g === "PINCH") {
+        const now = Date.now();
+        if (now - lastWireGestureTime > 700) {
+          lastWireGestureTime = now;
+          const unconn = COLORS.find(c => !connections.has(c.id));
+          if (unconn) {
+            const socket = [...rightSockets].find(s => s.dataset.color === unconn.id);
+            const node = [...leftNodes].find(n => n.dataset.color === unconn.id);
+            if (socket) {
+              connections.set(unconn.id, socket);
+              socket.classList.add("connected");
+              if (node) node.classList.add("connected");
+              if (this.audio) this.audio.playZap();
+              redraw();
+              checkAllConnected();
+            }
+          } else if (connections.size >= 4) {
+            breakerBtn.click();
+          }
+        }
+      }
     };
 
     this.activeCleanup = () => {
@@ -783,6 +845,40 @@ export class TaskMinigames {
           }
         }
       });
+    };
+
+    this.onCurrentTaskGesture = (output) => {
+      const g = output.gesture;
+      if (phase === "HOLD") {
+        if (g === "OPEN_PALM" || g === "PINCH" || output.handDetected) {
+          if (!isHolding) {
+            isHolding = true;
+            vitStatus.textContent = "SCANNING (CAMERA DETECTED)...";
+            vitStatus.style.color = "#00f0ff";
+            palmBtn.classList.add("active");
+            if (this.audio) this.audio.playBeep(440, 0.08);
+          }
+        } else if (isHolding) {
+          isHolding = false;
+          palmBtn.classList.remove("active");
+        }
+      } else if (phase === "SPORES") {
+        if (g === "PINCH" || g === "FIST" || Math.abs(output.movement?.x || 0) > 0.35) {
+          const liveSpore = spores.find(s => s.alive);
+          if (liveSpore) {
+            liveSpore.alive = false;
+            if (this.audio) this.audio.playZap();
+            const remaining = spores.filter(sp => sp.alive).length;
+            sporeCountLbl.textContent = `REMAINING: ${remaining}`;
+            if (remaining === 0) {
+              phase = "DONE";
+              vitStatus.textContent = "100% CLEAN ✓";
+              vitStatus.style.color = "#10b981";
+              this._handleSuccess();
+            }
+          }
+        }
+      }
     };
 
     this.activeCleanup = () => {
@@ -1456,6 +1552,12 @@ export class TaskMinigames {
         }
       };
     });
+
+    this.onCurrentTaskGesture = (output) => {
+      if (!cardInserted && (output.gesture === "PINCH" || output.gesture === "OPEN_PALM" || Math.abs(output.movement?.x || 0) > 0.35)) {
+        handleCardInsert();
+      }
+    };
   }
 
   // Fallback interactive task if any future task is added

@@ -4,7 +4,7 @@ import { HandTracker } from "./gesture/HandTracker.js";
 import { GestureController } from "./gesture/GestureController.js";
 import { Renderer } from "./game/Renderer.js";
 import { Minimap } from "./ui/Minimap.js";
-import { SABOTAGE_ROOMS, TASKS, roomAt } from "./game/MapData.js";
+import { SABOTAGE_ROOMS, TASKS, VENTS, roomAt, resolvePlayerMovement, clampToWalkable, walkableAt } from "./game/MapData.js";
 import { TaskAudio } from "./audio/TaskAudio.js";
 import { TaskMinigames } from "./tasks/TaskMinigames.js";
 import { AudioManager } from "./audio/AudioManager.js";
@@ -453,16 +453,66 @@ let soloDriftVx = 0;
 let soloDriftVy = 0;
 let lastFootstepTime = 0;
 let lastHeartbeatTime = 0;
+let lastFistKillTime = 0;
+
+const SOLO_ROLES = ["CREWMATE", "IMPOSTER", "ENGINEER", "SCIENTIST", "JESTER"];
+let currentSoloRoleIndex = 0;
+
+function cycleSoloRole() {
+  if (!net.isSoloPractice) return;
+  currentSoloRoleIndex = (currentSoloRoleIndex + 1) % SOLO_ROLES.length;
+  const newRole = SOLO_ROLES[currentSoloRoleIndex];
+  net.privateState.role = newRole;
+  net.role = newRole.toLowerCase();
+  if (net.me) net.me.role = newRole.toLowerCase();
+  updateHud();
+  updateActionBar();
+  Haptics.tap();
+  showToast(`Role switched to: ${newRole}! (Click role badge to cycle)`);
+}
+
+function startSoloMeeting(reason) {
+  Haptics.alarm();
+  taskAudio.playAlarm();
+  net.phase = "MEETING";
+  latestVoteTarget = null;
+  const reasonEl = el("meeting-reason");
+  if (reasonEl) reasonEl.textContent = reason || "EMERGENCY MEETING";
+  const timerEl = el("meeting-timer");
+  if (timerEl) timerEl.textContent = "30";
+  const overlay = el("meeting-overlay");
+  if (overlay) overlay.style.display = "flex";
+  renderMeeting();
+}
+
+function endSoloMeeting(ejectedId) {
+  const overlay = el("meeting-overlay");
+  if (overlay) overlay.style.display = "none";
+  net.phase = "PLAYING";
+  if (ejectedId && ejectedId !== "skip") {
+    const ejected = net.players.get(ejectedId);
+    if (ejected) {
+      ejected.alive = false;
+      showToast(`🚀 ${ejected.name} was ejected into deep space.`);
+      if (net.privateState.role === "JESTER" && ejectedId === net.playerId) {
+        showToast("🎉 JESTER VICTORY! You were voted out and won the game!");
+      }
+    }
+  } else {
+    showToast("No one was ejected (Skipped vote).");
+  }
+  updateActionBar();
+}
 
 const botWaypoints = [
   { x: 950, y: 240 },  // Cafeteria
-  { x: 420, y: 460 },  // Reactor
-  { x: 780, y: 550 },  // Electrical
-  { x: 740, y: 320 },  // Medbay
-  { x: 1250, y: 400 }, // Admin
-  { x: 1550, y: 250 }, // Navigation
-  { x: 1200, y: 580 }, // Storage
-  { x: 500, y: 300 },  // Security
+  { x: 100, y: 250 },  // Reactor
+  { x: 200, y: 510 },  // Electrical
+  { x: 490, y: 620 },  // Medbay
+  { x: 1240, y: 240 }, // Admin
+  { x: 1750, y: 300 }, // Navigation
+  { x: 1350, y: 620 }, // Storage
+  { x: 840, y: 600 },  // Security
 ];
 const botTargets = new Map();
 
@@ -478,12 +528,16 @@ function startSoloPracticeMode() {
   net.roomId = "PRACTICE-SOLO";
   net.playerId = "pilot-01";
   net.role = "crewmate";
+  net.privateState.role = "CREWMATE";
   net.phase = "PLAYING";
+  net.bodies = [];
 
   const hostPlayer = {
     id: "pilot-01",
     name: localStorage.getItem("ss_name") || "Astronaut",
-    color: "#3b82f6",
+    color: localStorage.getItem("ss_color") || "#3b82f6",
+    hat: localStorage.getItem("ss_hat") || "none",
+    torchColor: localStorage.getItem("ss_torch") || "cyan",
     x: 950,
     y: 240,
     renderX: 950,
@@ -501,6 +555,7 @@ function startSoloPracticeMode() {
     id: "bot-1",
     name: "Bot Cyan",
     color: "#06b6d4",
+    hat: "antenna",
     x: 880,
     y: 260,
     renderX: 880,
@@ -517,6 +572,7 @@ function startSoloPracticeMode() {
     id: "bot-2",
     name: "Bot Orange",
     color: "#f97316",
+    hat: "chef",
     x: 1020,
     y: 260,
     renderX: 1020,
@@ -533,6 +589,7 @@ function startSoloPracticeMode() {
     id: "bot-3",
     name: "Bot Pink",
     color: "#ec4899",
+    hat: "horns",
     x: 950,
     y: 320,
     renderX: 950,
@@ -560,6 +617,12 @@ function startSoloPracticeMode() {
     completed: false,
   }));
 
+  const roleBadge = el("role-badge");
+  if (roleBadge) {
+    roleBadge.style.cursor = "pointer";
+    roleBadge.onclick = cycleSoloRole;
+  }
+
   updateTaskCounterUI();
   updateRoleDisplay();
 
@@ -569,7 +632,7 @@ function startSoloPracticeMode() {
 
   enterGameScreen();
 
-  showToast("🚀 Solo Practice Mode: Explore, test hand gestures, and complete tasks!");
+  showToast("🚀 Solo Practice Mode: Click role badge to switch roles, explore, and test gestures!");
   if (isMobileDevice() && touchControls) {
     touchControls.setEnabled(true);
   }
@@ -595,13 +658,22 @@ function stepSoloBots() {
       botTargets.set(id, botWaypoints[nextIdx]);
     } else {
       const speed = 1.7;
-      bot.x += (dx / dist) * speed;
-      bot.y += (dy / dist) * speed;
-      bot.renderX = bot.x;
-      bot.renderY = bot.y;
-      bot.targetX = bot.x;
-      bot.targetY = bot.y;
-      bot.facingAngle = Math.atan2(dy, dx);
+      const targetNx = bot.x + (dx / dist) * speed;
+      const targetNy = bot.y + (dy / dist) * speed;
+      const resolved = resolvePlayerMovement(bot.x, bot.y, targetNx, targetNy, 14);
+
+      if (Math.hypot(resolved.x - bot.x, resolved.y - bot.y) < 0.2) {
+        const nextIdx = Math.floor(Math.random() * botWaypoints.length);
+        botTargets.set(id, botWaypoints[nextIdx]);
+      } else {
+        bot.x = resolved.x;
+        bot.y = resolved.y;
+        bot.renderX = resolved.x;
+        bot.renderY = resolved.y;
+        bot.targetX = resolved.x;
+        bot.targetY = resolved.y;
+        bot.facingAngle = Math.atan2(dy, dx);
+      }
     }
   });
 }
@@ -3012,6 +3084,42 @@ function updateGestureIndicator(
     el("gesture-move").textContent =
       `MOVE — ${direction}`;
   }
+
+  // -------------------------------------------------------------------
+  // GESTURE MICRO-MECHANICS
+  // -------------------------------------------------------------------
+
+  // 1. Minigame Hand Gesture Routing
+  if (taskMinigames && taskMinigames.isOpen()) {
+    taskMinigames.handleGesture(output);
+  }
+
+  // 2. Physical Hand Raise during Voting Meetings
+  if (net.phase === "MEETING") {
+    const me = net.me;
+    if (me) {
+      const isRaising = output.gesture === "RAISE_HAND";
+      if (me.wantsToSpeak !== isRaising) {
+        me.wantsToSpeak = isRaising;
+        renderMeeting();
+      }
+    }
+  }
+
+  // 3. Saboteur Sneak Attack: Fist Clench / Karate Chop Kill
+  if (output.gesture === "FIST") {
+    const role = (net.privateState.role || net.role || "").toUpperCase();
+    if (role === "IMPOSTER" || role === "SABOTEUR") {
+      const now = Date.now();
+      if (now - lastFistKillTime > 1600) {
+        const target = findNearestKillTarget();
+        if (target) {
+          lastFistKillTime = now;
+          handleKillAction();
+        }
+      }
+    }
+  }
 }
 
 
@@ -3219,12 +3327,18 @@ function sendMovementInput() {
         vy = soloDriftVy;
       }
 
-      me.x = Math.max(80, Math.min(1920, me.x + vx * 4.2));
-      me.y = Math.max(80, Math.min(720, me.y + vy * 4.2));
-      me.renderX = me.x;
-      me.renderY = me.y;
-      me.targetX = me.x;
-      me.targetY = me.y;
+      const speed = 4.2;
+      const targetX = me.x + vx * speed;
+      const targetY = me.y + vy * speed;
+
+      // Enforce strict solid wall collisions and sliding physics!
+      const resolved = resolvePlayerMovement(me.x, me.y, targetX, targetY, 14);
+      me.x = resolved.x;
+      me.y = resolved.y;
+      me.renderX = resolved.x;
+      me.renderY = resolved.y;
+      me.targetX = resolved.x;
+      me.targetY = resolved.y;
     }
     stepSoloBots();
     return;
@@ -3447,18 +3561,47 @@ function updateActionBar() {
     net.me;
 
   const role =
-    net.privateState.role;
+    (net.privateState.role || net.role || "").toUpperCase();
+
+  const isImposter =
+    role === "IMPOSTER" || role === "SABOTEUR";
+
+  const isEngineer =
+    role === "ENGINEER";
+
+  const isScientist =
+    role === "SCIENTIST";
 
   if (el("btn-kill")) {
     el("btn-kill").style.display =
-      role === "IMPOSTER"
+      isImposter
         ? "inline-flex"
         : "none";
   }
 
   if (el("btn-sabotage")) {
     el("btn-sabotage").style.display =
-      role === "IMPOSTER"
+      isImposter
+        ? "inline-flex"
+        : "none";
+  }
+
+  if (el("btn-vent")) {
+    el("btn-vent").style.display =
+      (isImposter || isEngineer)
+        ? "inline-flex"
+        : "none";
+
+    if (me && (isImposter || isEngineer)) {
+      const nearestVent = VENTS.find(v => Math.hypot(v.x - me.x, v.y - me.y) < 65);
+      el("btn-vent").disabled = !nearestVent;
+      el("btn-vent").textContent = nearestVent ? "VENT" : "VENT (NEARBY)";
+    }
+  }
+
+  if (el("btn-vitals")) {
+    el("btn-vitals").style.display =
+      isScientist
         ? "inline-flex"
         : "none";
   }
@@ -3471,7 +3614,7 @@ function updateActionBar() {
   }
 
   if (
-    role === "IMPOSTER" &&
+    isImposter &&
     me &&
     el("btn-kill")
   ) {
@@ -3626,6 +3769,11 @@ function handleReportAction() {
     return;
   }
 
+  if (net.isSoloPractice) {
+    startSoloMeeting("DEAD BODY REPORTED!");
+    return;
+  }
+
   socketClient.request(
     "report_body",
     {
@@ -3643,6 +3791,23 @@ function handleKillAction() {
     return;
   }
 
+  if (net.isSoloPractice) {
+    target.alive = false;
+    net.bodies.push({
+      id: "body-" + target.id,
+      victimId: target.id,
+      color: target.color,
+      x: target.x,
+      y: target.y,
+    });
+    net.privateState.killCooldownUntil = Date.now() + 15000;
+    Haptics.kill();
+    taskAudio.playAlarm();
+    showToast(`🗡️ Eliminated ${target.name}!`);
+    updateActionBar();
+    return;
+  }
+
   socketClient.request(
     "kill_request",
     {
@@ -3653,10 +3818,68 @@ function handleKillAction() {
 }
 
 function handleMeetingAction() {
+  if (net.isSoloPractice) {
+    startSoloMeeting("EMERGENCY BUTTON CALLED");
+    return;
+  }
+
   socketClient.request(
     "emergency_meeting",
     {}
   );
+}
+
+function handleVentAction() {
+  const me = net.me;
+  if (!me) return;
+  const nearestVent = VENTS.find(v => Math.hypot(v.x - me.x, v.y - me.y) < 65);
+  if (!nearestVent) {
+    showToast("⚠️ Move closer to a vent grate to crawl inside.");
+    return;
+  }
+  const targetVent = VENTS.find(v => v.id === nearestVent.targetId);
+  if (!targetVent) return;
+
+  me.x = targetVent.x;
+  me.y = targetVent.y;
+  me.renderX = targetVent.x;
+  me.renderY = targetVent.y;
+  me.targetX = targetVent.x;
+  me.targetY = targetVent.y;
+
+  taskAudio.playVent();
+  Haptics.taskStep();
+  showToast(`💨 Vented to ${targetVent.label}!`);
+
+  if (!net.isSoloPractice) {
+    socketClient.request("vent", { ventId: nearestVent.id });
+  }
+  updateActionBar();
+}
+
+function handleVitalsAction() {
+  const grid = el("vitals-grid");
+  if (!grid) return;
+  grid.innerHTML = "";
+  Haptics.tap();
+
+  net.players.forEach((p) => {
+    if (!p.connected && !net.isSoloPractice) return;
+    const row = document.createElement("div");
+    row.style.cssText = "display:flex; align-items:center; justify-content:space-between; background:rgba(15,23,42,0.75); padding:8px 12px; border-radius:6px; border:1px solid rgba(255,255,255,0.08);";
+    row.innerHTML = `
+      <div style="display:flex; align-items:center; gap:8px;">
+        <span style="width:12px; height:12px; border-radius:50%; background:${p.color}; display:inline-block;"></span>
+        <span style="font-weight:700; color:#e2e8f0; font-size:13px;">${escapeHtml(p.name)}</span>
+      </div>
+      <span style="font-size:12px; font-weight:800; color:${p.alive ? '#22c55e' : '#ef4444'};">
+        ${p.alive ? '🟢 STABLE' : '💀 D.O.A (FLATLINE)'}
+      </span>
+    `;
+    grid.appendChild(row);
+  });
+
+  showModal("modal-vitals", true);
 }
 
 function handleSabotageAction() {
@@ -3715,6 +3938,68 @@ if (el("btn-meeting")) {
 if (el("btn-sabotage")) {
   touchControls.bindActionButton(el("btn-sabotage"), handleSabotageAction);
 }
+
+if (el("btn-vent")) {
+  touchControls.bindActionButton(el("btn-vent"), handleVentAction);
+}
+
+if (el("btn-vitals")) {
+  touchControls.bindActionButton(el("btn-vitals"), handleVitalsAction);
+}
+
+if (el("btn-vitals-close")) {
+  touchControls.bindActionButton(el("btn-vitals-close"), () => {
+    showModal("modal-vitals", false);
+  });
+}
+
+// ---------------------------------------------------------------------
+// WARDROBE & COSMETICS CUSTOMIZER
+// ---------------------------------------------------------------------
+if (el("btn-wardrobe")) {
+  el("btn-wardrobe").onclick = () => {
+    showModal("modal-wardrobe", true);
+  };
+}
+
+if (el("btn-wardrobe-close")) {
+  el("btn-wardrobe-close").onclick = () => {
+    showModal("modal-wardrobe", false);
+  };
+}
+
+document.querySelectorAll(".wardrobe-color-btn").forEach((btn) => {
+  btn.onclick = () => {
+    const color = btn.dataset.color;
+    document.querySelectorAll(".wardrobe-color-btn").forEach((b) => b.style.borderColor = "transparent");
+    btn.style.borderColor = "#fff";
+    localStorage.setItem("ss_color", color);
+    if (net.me) net.me.color = color;
+    Haptics.tap();
+  };
+});
+
+document.querySelectorAll(".wardrobe-hat-btn").forEach((btn) => {
+  btn.onclick = () => {
+    const hat = btn.dataset.hat;
+    document.querySelectorAll(".wardrobe-hat-btn").forEach((b) => b.classList.remove("active"));
+    btn.classList.add("active");
+    localStorage.setItem("ss_hat", hat);
+    if (net.me) net.me.hat = hat;
+    Haptics.tap();
+  };
+});
+
+document.querySelectorAll(".wardrobe-torch-btn").forEach((btn) => {
+  btn.onclick = () => {
+    const torch = btn.dataset.torch;
+    document.querySelectorAll(".wardrobe-torch-btn").forEach((b) => b.classList.remove("active"));
+    btn.classList.add("active");
+    localStorage.setItem("ss_torch", torch);
+    if (net.me) net.me.torchColor = torch;
+    Haptics.tap();
+  };
+});
 
 if (el("btn-pause")) {
   touchControls.bindActionButton(el("btn-pause"), handlePauseToggle);
@@ -3820,11 +4105,23 @@ document
   .forEach(
     (button) => {
       touchControls.bindActionButton(button, () => {
+        const sabType = button.dataset.sab;
+        Haptics.tap();
+
+        if (net.isSoloPractice) {
+          triggerSoloSabotage(sabType);
+          showModal(
+            "modal-sabotage",
+            false
+          );
+          return;
+        }
+
         socketClient.request(
           "start_sabotage",
           {
             type:
-              button.dataset.sab,
+              sabType,
           }
         );
 
@@ -3835,6 +4132,30 @@ document
       });
     }
   );
+
+function triggerSoloSabotage(sabType) {
+  Haptics.alarm();
+  taskAudio.playAlarm();
+
+  net.sabotage = {
+    type: sabType,
+    startedAt: Date.now(),
+    timerMs: sabType === "gravity" || sabType === "doors" ? 25000 : 40000,
+    remaining: sabType === "gravity" || sabType === "doors" ? 25 : 40,
+    fixedRooms: new Set(),
+  };
+
+  showSabotageBanner(net.sabotage);
+  showToast(`⚠️ SABOTAGE TRIGGERED: ${sabType.toUpperCase().replace('_', ' ')}!`);
+
+  setTimeout(() => {
+    if (net.sabotage && net.sabotage.type === sabType) {
+      net.sabotage = null;
+      hideSabotageBanner();
+      showToast("Sabotage auto-resolved or expired.");
+    }
+  }, net.sabotage.timerMs);
+}
 
 
 // =====================================================================
@@ -4013,7 +4334,7 @@ function updateChecklistHud(localTasks, pDone, pTotal) {
 
 function updateHud() {
   const role =
-    net.privateState.role;
+    (net.privateState.role || net.role || "").toUpperCase();
 
   const badge =
     el("role-badge");
@@ -4022,13 +4343,17 @@ function updateHud() {
     badge &&
     role
   ) {
-    badge.textContent =
-      role;
+    if (net.isSoloPractice) {
+      badge.textContent = `${role} ⟳`;
+      badge.title = "Click to cycle role (Crewmate, Imposter, Engineer, Scientist, Jester)";
+    } else {
+      badge.textContent = role;
+    }
 
     badge.className =
-      role === "IMPOSTER"
+      role === "IMPOSTER" || role === "SABOTEUR"
         ? "imposter"
-        : "crewmate";
+        : (role === "ENGINEER" ? "engineer" : (role === "SCIENTIST" ? "scientist" : (role === "JESTER" ? "jester" : "crewmate")));
   }
 
   // 1. Update General Total Task Bar
@@ -4216,6 +4541,7 @@ function renderMeeting() {
         <span>
           ${escapeHtml(p.name)}
         </span>
+        ${p.wantsToSpeak ? '<span style="margin-left:auto; background:rgba(56,189,248,0.25); color:#38bdf8; border:1px solid #38bdf8; border-radius:12px; padding:2px 8px; font-size:10px; font-weight:800; box-shadow:0 0 10px rgba(56,189,248,0.5);">✋ WANTS TO SPEAK</span>' : ''}
       `;
 
       if (p.alive) {
@@ -4316,6 +4642,15 @@ function castVote(targetId) {
   // Store the selected player immediately.
   latestVoteTarget =
     targetId;
+
+  if (net.isSoloPractice) {
+    Haptics.tap();
+    renderMeeting();
+    setTimeout(() => {
+      endSoloMeeting(targetId);
+    }, 2400);
+    return;
+  }
 
   // Send vote to server.
   socketClient.request(
