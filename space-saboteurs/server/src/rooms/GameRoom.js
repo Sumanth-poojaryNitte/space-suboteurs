@@ -3,6 +3,7 @@ const {
   SPAWN_POINTS,
   TASK_DEFINITIONS,
   SABOTAGE_TYPES,
+  VENTS,
   roomAt,
   clampToWalkable,
   resolvePlayerMovement,
@@ -68,6 +69,8 @@ class GameRoom {
     this.sabotage = null;
     this.meeting = null;
     this.winner = null;
+    this.jesterWon = false;
+    this.jesterWinner = null;
 
     this.settings = {
       imposters: 1,
@@ -357,6 +360,8 @@ class GameRoom {
     this.sabotage = null;
     this.meeting = null;
     this.winner = null;
+    this.jesterWon = false;
+    this.jesterWinner = null;
 
     const connected = [
       ...this.players.values(),
@@ -372,10 +377,17 @@ class GameRoom {
     );
 
     shuffled.forEach((p, i) => {
-      p.role =
-        i < imposterCount
-          ? "IMPOSTER"
-          : "CREWMATE";
+      if (i < imposterCount) {
+        p.role = "IMPOSTER";
+      } else if (i === imposterCount && shuffled.length >= 3) {
+        p.role = "ENGINEER";
+      } else if (i === imposterCount + 1 && shuffled.length >= 4) {
+        p.role = "SCIENTIST";
+      } else if (i === imposterCount + 2 && shuffled.length >= 5) {
+        p.role = "JESTER";
+      } else {
+        p.role = "CREWMATE";
+      }
 
       p.alive = true;
 
@@ -569,7 +581,7 @@ class GameRoom {
     const crew = [
       ...this.players.values(),
     ].filter(
-      (p) => p.role === "CREWMATE"
+      (p) => p.role !== "IMPOSTER" && p.role !== "JESTER"
     );
 
     let total = 0;
@@ -908,6 +920,10 @@ class GameRoom {
       if (player) {
         player.alive = false;
         ejectedPlayer = player;
+        if (player.role === "JESTER") {
+          this.jesterWon = true;
+          this.jesterWinner = player;
+        }
       }
     }
 
@@ -924,6 +940,38 @@ class GameRoom {
     this.phase = "PLAYING";
 
     return result;
+  }
+
+  // ---------- vents ----------
+
+  requestVent(playerId, ventId) {
+    if (this.phase !== "PLAYING") {
+      return { error: "WRONG_PHASE" };
+    }
+    const player = this.players.get(playerId);
+    if (!player || !player.alive) {
+      return { error: "PLAYER_NOT_FOUND" };
+    }
+    if (player.role !== "IMPOSTER" && player.role !== "ENGINEER") {
+      return { error: "CANNOT_VENT" };
+    }
+    const vent = VENTS.find(v => v.id === ventId);
+    if (!vent) {
+      return { error: "VENT_NOT_FOUND" };
+    }
+    const targetVent = VENTS.find(v => v.id === vent.targetId);
+    if (!targetVent) {
+      return { error: "TARGET_VENT_NOT_FOUND" };
+    }
+
+    const dist = Math.hypot(player.x - vent.x, player.y - vent.y);
+    if (dist > 90) {
+      return { error: "TOO_FAR_FROM_VENT" };
+    }
+
+    player.x = targetVent.x;
+    player.y = targetVent.y;
+    return { ok: true, targetVent };
   }
 
   // ---------- sabotage ----------
@@ -1044,6 +1092,13 @@ class GameRoom {
       return null;
     }
 
+    if (this.jesterWon) {
+      return this.endGame(
+        "JESTER",
+        `${this.jesterWinner ? this.jesterWinner.name : "Jester"} tricked the crew and got voted out!`
+      );
+    }
+
     const alive = [
       ...this.players.values(),
     ].filter(
@@ -1055,7 +1110,7 @@ class GameRoom {
     const aliveCrew = alive.filter(
       (p) =>
         p.alive &&
-        p.role === "CREWMATE"
+        p.role !== "IMPOSTER"
     );
 
     const aliveImposters = alive.filter(
@@ -1148,6 +1203,8 @@ class GameRoom {
     this.phase = "LOBBY";
 
     this.winner = null;
+    this.jesterWon = false;
+    this.jesterWinner = null;
     this.bodies = [];
     this.sabotage = null;
     this.meeting = null;

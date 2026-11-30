@@ -938,12 +938,22 @@ function resolvePlayerMovement(
 // EXPORTS
 // ============================================================
 
+const VENTS = [
+  { id: "vent-cafeteria", x: 740, y: 120, label: "Cafeteria Vent", targetId: "vent-admin" },
+  { id: "vent-admin", x: 1240, y: 240, label: "Admin Vent", targetId: "vent-cafeteria" },
+  { id: "vent-electrical", x: 200, y: 510, label: "Electrical Vent", targetId: "vent-medbay" },
+  { id: "vent-medbay", x: 490, y: 620, label: "Medbay Vent", targetId: "vent-electrical" },
+  { id: "vent-reactor", x: 100, y: 250, label: "Reactor Vent", targetId: "vent-security" },
+  { id: "vent-security", x: 840, y: 600, label: "Security Vent", targetId: "vent-reactor" },
+];
+
 module.exports = {
   WORLD,
   ROOMS,
   CORRIDORS,
   OBSTACLES,
   DOORS,
+  VENTS,
   SPAWN_POINTS,
   TASK_DEFINITIONS,
   SABOTAGE_TYPES,

@@ -3721,8 +3721,38 @@ function findNearestKillTarget() {
 // ACTION HANDLERS
 // =====================================================================
 
+function repairSoloSabotage(room) {
+  if (!net.sabotage) return;
+  const sab = net.sabotage;
+  const needed = SABOTAGE_ROOMS[sab.type] || [];
+  if (!needed.includes(room)) return;
+
+  sab.fixedRooms = sab.fixedRooms || new Set();
+  if (Array.isArray(sab.fixedRooms)) {
+    sab.fixedRooms = new Set(sab.fixedRooms);
+  }
+  sab.fixedRooms.add(room);
+
+  Haptics.taskSuccess();
+  taskAudio.playSuccess();
+  showToast(`🔧 Repaired station terminal in ${room.toUpperCase()}!`);
+
+  const allFixed = needed.every((r) => sab.fixedRooms.has(r));
+  if (allFixed || needed.length <= 1) {
+    const sabType = sab.type;
+    net.sabotage = null;
+    hideSabotageBanner();
+    showToast(`✅ ${sabType.toUpperCase().replace('_', ' ')} SABOTAGE RESOLVED!`);
+    updateActionBar();
+  }
+}
+
 function handleUseAction() {
   if (window._canRepairSabotage) {
+    if (net.isSoloPractice) {
+      repairSoloSabotage(window._canRepairSabotage);
+      return;
+    }
     socketClient.request(
       "repair_sabotage",
       {
@@ -4264,6 +4294,10 @@ window.addEventListener(
         currentRoom
       )
     ) {
+      if (net.isSoloPractice) {
+        repairSoloSabotage(currentRoom);
+        return;
+      }
       socketClient.request(
         "repair_sabotage",
         {
@@ -4728,6 +4762,35 @@ document.querySelectorAll(".qc-chip").forEach((chip) => {
       input.value = msg;
       sendChat();
     }
+  });
+});
+
+// Quick-Chat Radial Wheel
+if (el("btn-open-radial")) {
+  el("btn-open-radial").onclick = () => {
+    Haptics.tap();
+    showModal("modal-radial-wheel", true);
+  };
+}
+
+if (el("btn-radial-close")) {
+  el("btn-radial-close").onclick = () => {
+    Haptics.tap();
+    showModal("modal-radial-wheel", false);
+  };
+}
+
+document.querySelectorAll(".radial-node").forEach((node) => {
+  node.addEventListener("click", () => {
+    const msg = node.getAttribute("data-msg");
+    if (!msg) return;
+    Haptics.tap();
+    const input = el("chat-input");
+    if (input) {
+      input.value = msg;
+      sendChat();
+    }
+    showModal("modal-radial-wheel", false);
   });
 });
 

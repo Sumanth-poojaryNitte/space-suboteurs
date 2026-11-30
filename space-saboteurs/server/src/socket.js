@@ -228,6 +228,14 @@ function attachSocketHandlers(io) {
       }
     });
 
+    socket.on("vent", ({ ventId }, ack) => {
+      if (!actionLimiter(socket.id)) return ack && ack({ error: "RATE_LIMITED" });
+      const r = room();
+      if (!r || !currentPlayerId) return;
+      const result = r.requestVent(currentPlayerId, ventId);
+      ack && ack(result);
+    });
+
     // ---- sabotage ----
 
     socket.on("start_sabotage", ({ type }, ack) => {

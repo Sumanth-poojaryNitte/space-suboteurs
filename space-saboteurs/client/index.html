@@ -1207,6 +1207,7 @@
         <button type="button" class="qc-chip" data-msg="Self-report! Very suspicious.">👀 Self-Report?</button>
         <button type="button" class="qc-chip" data-msg="I have a visual task, follow me!">👁️ Visual Task</button>
         <button type="button" class="qc-chip" data-msg="Vote to skip, not enough info.">⏭️ Skip Vote</button>
+        <button type="button" id="btn-open-radial" class="qc-chip" style="background:linear-gradient(135deg, rgba(168,85,247,0.4), rgba(79,70,229,0.3)); border-color:#a855f7; font-weight:800; color:#e9d5ff;">🎡 RADIAL WHEEL</button>
       </div>
     </div>
 
@@ -1231,6 +1232,29 @@
 
   </div>
 
+</div>
+
+
+<!-- =========================================================
+     QUICK CHAT RADIAL WHEEL MODAL
+     ========================================================= -->
+<div id="modal-radial-wheel" class="modal-backdrop" style="display:none; z-index:200;">
+  <div class="radial-wheel-container">
+    <div class="radial-wheel-hub" id="btn-radial-close" title="Tap to close">
+      <div style="font-size:24px;">🎯</div>
+      <div style="font-size:10px; font-weight:800; color:#94a3b8; margin-top:2px;">CLOSE</div>
+    </div>
+    <div class="radial-spokes">
+      <button type="button" class="radial-node node-0" data-msg="Where was the body?">📍 Where was the body?</button>
+      <button type="button" class="radial-node node-1" data-msg="I was in Electrical fixing wires.">⚡ In Electrical</button>
+      <button type="button" class="radial-node node-2" data-msg="I was in Medbay doing scan.">💉 In Medbay</button>
+      <button type="button" class="radial-node node-3" data-msg="I was in Reactor calibrating.">☢️ In Reactor</button>
+      <button type="button" class="radial-node node-4" data-msg="I saw someone vent!">💨 Saw Vent!</button>
+      <button type="button" class="radial-node node-5" data-msg="Self-report! Very suspicious.">👀 Self-Report?</button>
+      <button type="button" class="radial-node node-6" data-msg="I have a visual task, follow me!">👁️ Visual Task</button>
+      <button type="button" class="radial-node node-7" data-msg="Vote to skip, not enough info.">⏭️ Vote Skip</button>
+    </div>
+  </div>
 </div>
 
 

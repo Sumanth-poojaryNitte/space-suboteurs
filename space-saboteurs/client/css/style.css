@@ -585,6 +585,72 @@ h1.title {
   color: #eab308;
 }
 
+/* =========================================================
+   QUICK-CHAT RADIAL WHEEL
+   ========================================================= */
+.radial-wheel-container {
+  position: relative;
+  width: 330px;
+  height: 330px;
+  margin: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.radial-wheel-hub {
+  position: absolute;
+  width: 76px;
+  height: 76px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #1e293b, #0f172a);
+  border: 2px solid #38bdf8;
+  box-shadow: 0 0 20px rgba(56, 189, 248, 0.5);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  z-index: 10;
+  transition: transform 0.15s ease;
+}
+
+.radial-wheel-hub:active {
+  transform: scale(0.92);
+}
+
+.radial-node {
+  position: absolute;
+  padding: 8px 12px;
+  font-size: 11px;
+  font-weight: 700;
+  border-radius: 20px;
+  background: rgba(15, 23, 42, 0.92);
+  border: 1.5px solid rgba(56, 189, 248, 0.6);
+  color: #f1f5f9;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.6);
+  cursor: pointer;
+  white-space: nowrap;
+  transform: translate(-50%, -50%);
+  transition: transform 0.15s ease, background 0.15s ease, border-color 0.15s ease;
+}
+
+.radial-node:hover,
+.radial-node:active {
+  background: rgba(56, 189, 248, 0.25);
+  border-color: #38bdf8;
+  transform: translate(-50%, -50%) scale(1.08);
+}
+
+.node-6 { top: calc(50% - 120px); left: 50%; }
+.node-7 { top: calc(50% - 85px); left: calc(50% + 85px); }
+.node-0 { top: 50%; left: calc(50% + 120px); }
+.node-1 { top: calc(50% + 85px); left: calc(50% + 85px); }
+.node-2 { top: calc(50% + 120px); left: 50%; }
+.node-3 { top: calc(50% + 85px); left: calc(50% - 85px); }
+.node-4 { top: 50%; left: calc(50% - 120px); }
+.node-5 { top: calc(50% - 85px); left: calc(50% - 85px); }
+
 #task-progress {
   background: rgba(10, 13, 22, 0.8);
   padding: 6px 10px;
