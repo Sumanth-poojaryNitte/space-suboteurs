@@ -43,10 +43,10 @@ function attachSocketHandlers(io) {
 
     // ---- room lifecycle ----
 
-    socket.on("create_room", ({ name }, ack) => {
+    socket.on("create_room", ({ name, color, hat, torchColor }, ack) => {
       if (!isValidName(name)) return ack && ack({ error: "INVALID_NAME" });
       const r = roomManager.createRoom();
-      const { player, error } = r.addPlayer({ name, socketId: socket.id });
+      const { player, error } = r.addPlayer({ name, socketId: socket.id, color, hat, torchColor });
       if (error) return ack && ack({ error });
       currentRoomId = r.roomId;
       currentPlayerId = player.id;
@@ -55,12 +55,12 @@ function attachSocketHandlers(io) {
       broadcastState();
     });
 
-    socket.on("join_room", ({ roomId, name }, ack) => {
+    socket.on("join_room", ({ roomId, name, color, hat, torchColor }, ack) => {
       if (!isValidRoomCode(roomId)) return ack && ack({ error: "INVALID_ROOM_CODE" });
       if (!isValidName(name)) return ack && ack({ error: "INVALID_NAME" });
       const r = roomManager.getRoom(roomId);
       if (!r) return ack && ack({ error: "ROOM_NOT_FOUND" });
-      const { player, error } = r.addPlayer({ name, socketId: socket.id });
+      const { player, error } = r.addPlayer({ name, socketId: socket.id, color, hat, torchColor });
       if (error) return ack && ack({ error });
       currentRoomId = r.roomId;
       currentPlayerId = player.id;
@@ -70,10 +70,10 @@ function attachSocketHandlers(io) {
       broadcastState();
     });
 
-    socket.on("quick_play", ({ name }, ack) => {
+    socket.on("quick_play", ({ name, color, hat, torchColor }, ack) => {
       if (!isValidName(name)) return ack && ack({ error: "INVALID_NAME" });
       const r = roomManager.findQuickPlayRoom();
-      const { player, error } = r.addPlayer({ name, socketId: socket.id });
+      const { player, error } = r.addPlayer({ name, socketId: socket.id, color, hat, torchColor });
       if (error) return ack && ack({ error });
       currentRoomId = r.roomId;
       currentPlayerId = player.id;
@@ -115,6 +115,13 @@ function attachSocketHandlers(io) {
       const r = room();
       if (!r || !currentPlayerId) return;
       r.setReady(currentPlayerId, ready);
+      broadcastState();
+    });
+
+    socket.on("set_cosmetics", ({ color, hat, torchColor }) => {
+      const r = room();
+      if (!r || !currentPlayerId) return;
+      r.setCosmetics(currentPlayerId, { color, hat, torchColor });
       broadcastState();
     });
 
@@ -176,7 +183,7 @@ function attachSocketHandlers(io) {
       const result = r.requestKill(currentPlayerId, targetId);
       ack && ack(result.error ? result : { ok: true });
       if (result.ok) {
-        io.to(r.roomId).emit("player_killed", { victimId: result.victim.id, victimName: result.victim.name });
+        io.to(r.roomId).emit("player_killed", { killerId: currentPlayerId, victimId: result.victim.id, victimName: result.victim.name });
         io.to(r.roomId).emit("body_created", result.body);
         sendPrivateState(currentPlayerId);
       }

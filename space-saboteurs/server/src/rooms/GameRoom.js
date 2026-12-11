@@ -113,7 +113,7 @@ class GameRoom {
 
   // ---------- player management ----------
 
-  addPlayer({ name, socketId }) {
+  addPlayer({ name, socketId, color, hat, torchColor }) {
     if (this.players.size >= MAX_PLAYERS) {
       return { error: "ROOM_FULL" };
     }
@@ -163,9 +163,13 @@ class GameRoom {
       name: finalName,
 
       color:
+        color ||
         PLAYER_COLORS[
           this._nextColorIdx % PLAYER_COLORS.length
         ],
+
+      hat: hat || "none",
+      torchColor: torchColor || "cyan",
 
       x: safeSpawn.x,
       y: safeSpawn.y,
@@ -204,6 +208,14 @@ class GameRoom {
     return {
       player,
     };
+  }
+
+  setCosmetics(playerId, { color, hat, torchColor }) {
+    const p = this.players.get(playerId);
+    if (!p) return;
+    if (color) p.color = color;
+    if (hat !== undefined) p.hat = hat;
+    if (torchColor) p.torchColor = torchColor;
   }
 
   removePlayer(playerId) {
@@ -1016,6 +1028,7 @@ class GameRoom {
       startedAt: Date.now(),
       timerMs: def.timerMs,
       fixedRooms: new Set(),
+      completedPlayers: new Set(),
     };
 
     return {
@@ -1061,11 +1074,22 @@ class GameRoom {
     this.sabotage.fixedRooms.add(
       playerRoom
     );
+    this.sabotage.completedPlayers = this.sabotage.completedPlayers || new Set();
+    this.sabotage.completedPlayers.add(playerId);
 
-    const complete =
-      def.fixRooms.every((r) =>
+    let complete = false;
+    if (this.sabotage.type === "oxygen" || this.sabotage.type === "reactor") {
+      const aliveCrewmates = [...this.players.values()].filter(
+        (p) => p.alive && p.role !== "IMPOSTER"
+      );
+      complete = aliveCrewmates.length === 0 || aliveCrewmates.every((p) =>
+        this.sabotage.completedPlayers.has(p.id)
+      );
+    } else {
+      complete = def.fixRooms.every((r) =>
         this.sabotage.fixedRooms.has(r)
       );
+    }
 
     if (complete) {
       this.sabotage = null;
@@ -1269,7 +1293,24 @@ class GameRoom {
       const dt =
         TICK_MS / 1000;
 
+      // Auto-expire non-fatal sabotages (Zero-G 10s, Doors 15s)
+      if (
+        this.sabotage &&
+        (this.sabotage.type === "gravity" || this.sabotage.type === "doors") &&
+        now - this.sabotage.startedAt >= this.sabotage.timerMs
+      ) {
+        this.sabotage = null;
+        if (this.io) {
+          this.io.to(this.roomId).emit("sabotage_repaired", {});
+          this.io.to(this.roomId).emit("game_state", this.publicSnapshot());
+        }
+      }
+
+      const isZeroG = !!(this.sabotage && this.sabotage.type === "gravity");
+      let pIndex = 0;
+
       this.players.forEach((p) => {
+        pIndex += 1;
         if (
           !p.connected ||
           !p.alive ||
@@ -1281,21 +1322,33 @@ class GameRoom {
         const speed =
           MAX_PLAYER_SPEED * dt;
 
+        let ix = p.input.x;
+        let iy = p.input.y;
+
+        // During Zero-G, non-imposters lose manual control and float autonomously
+        if (isZeroG && p.role !== "IMPOSTER") {
+          const t = now * 0.0022 + pIndex * 1.7;
+          ix = Math.cos(t) * 0.72;
+          iy = Math.sin(t * 1.3) * 0.72;
+        }
+
         const nx =
           p.x +
-          p.input.x * speed;
+          ix * speed;
 
         const ny =
           p.y +
-          p.input.y * speed;
+          iy * speed;
 
+        const doorsLocked = !!(this.sabotage && this.sabotage.type === "doors");
         const resolved =
           resolvePlayerMovement(
             p.x,
             p.y,
             nx,
             ny,
-            14
+            14,
+            doorsLocked
           );
 
         p.x = resolved.x;
@@ -1437,6 +1490,8 @@ class GameRoom {
         id: p.id,
         name: p.name,
         color: p.color,
+        hat: p.hat || "none",
+        torchColor: p.torchColor || "cyan",
 
         x: p.x,
         y: p.y,

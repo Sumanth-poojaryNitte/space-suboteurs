@@ -592,13 +592,11 @@ export const VENTS = [
 // ------------------------------------------------------------
 
 export const SABOTAGE_ROOMS = {
-  oxygen: ["cafeteria", "electrical"],
+  oxygen: ["cafeteria"],
   reactor: ["reactor"],
   electrical: ["electrical"],
-  communications: ["communications"],
   doors: [],
-  gravity: ["reactor"],
-  comms_jammer: ["communications"],
+  gravity: [],
 };
 
 // ------------------------------------------------------------
@@ -745,6 +743,23 @@ export function circleInsidePlayableArea(x, y, radius = 14) {
   return true;
 }
 
+let _doorsSabotaged = false;
+
+export function setDoorsSabotaged(active) {
+  _doorsSabotaged = !!active;
+  if (typeof window !== "undefined") {
+    window._doorsSabotaged = _doorsSabotaged;
+  }
+}
+
+export function isDoorsSabotaged() {
+  const netSabotaged = typeof window !== "undefined" && !!(
+    window._doorsSabotaged ||
+    (window._netStateRef && window._netStateRef.sabotage && window._netStateRef.sabotage.type === "doors")
+  );
+  return _doorsSabotaged || netSabotaged;
+}
+
 export function walkableAt(x, y, radius = 14) {
   if (!circleInsidePlayableArea(x, y, radius)) {
     return false;
@@ -753,6 +768,15 @@ export function walkableAt(x, y, radius = 14) {
   for (const obstacle of OBSTACLES) {
     if (circleIntersectsRect(x, y, radius, obstacle)) {
       return false;
+    }
+  }
+
+  // When Doors sabotage is active, all closed blast doors block movement!
+  if (isDoorsSabotaged()) {
+    for (const door of DOORS) {
+      if (circleIntersectsRect(x, y, radius, door)) {
+        return false;
+      }
     }
   }
 
@@ -802,36 +826,36 @@ export function clampToWalkable(x, y, radius = 14) {
     }
   }
 
+  // Safe interior spaceship fallback: never outer space
   return {
-    x: Math.max(radius, Math.min(WORLD.width - radius, x)),
-    y: Math.max(radius, Math.min(WORLD.height - radius, y)),
+    x: 950,
+    y: 240,
   };
 }
 
 export function resolvePlayerMovement(x, y, nx, ny, radius = 14) {
-  let resolvedX = x;
-  let resolvedY = y;
+  // If current position is invalid, clamp safely into ship
+  if (!walkableAt(x, y, radius)) {
+    const safe = clampToWalkable(x, y, radius);
+    x = safe.x;
+    y = safe.y;
+  }
 
-  nx = Math.max(radius, Math.min(WORLD.width - radius, nx));
-  ny = Math.max(radius, Math.min(WORLD.height - radius, ny));
+  // 1. Direct diagonal move
+  if (walkableAt(nx, ny, radius)) {
+    return { x: nx, y: ny };
+  }
 
-  // Horizontal movement check
+  // 2. Horizontal slide
   if (walkableAt(nx, y, radius)) {
-    resolvedX = nx;
+    return { x: nx, y };
   }
 
-  // Vertical movement check
-  if (walkableAt(resolvedX, ny, radius)) {
-    resolvedY = ny;
+  // 3. Vertical slide
+  if (walkableAt(x, ny, radius)) {
+    return { x, y: ny };
   }
 
-  // If both blocked or stuck
-  if (!walkableAt(resolvedX, resolvedY, radius)) {
-    return clampToWalkable(resolvedX, resolvedY, radius);
-  }
-
-  return {
-    x: resolvedX,
-    y: resolvedY,
-  };
+  // 4. Blocked firmly against solid boundary/wall/door
+  return { x, y };
 }

@@ -556,13 +556,13 @@ const TASK_DEFINITIONS = [
 const SABOTAGE_TYPES = {
   oxygen: {
     label: "Oxygen",
-    timerMs: 45000,
-    fixRooms: ["cafeteria", "electrical"],
+    timerMs: 60000,
+    fixRooms: ["cafeteria"],
   },
 
   reactor: {
     label: "Reactor Meltdown",
-    timerMs: 40000,
+    timerMs: 60000,
     fixRooms: ["reactor"],
   },
 
@@ -570,12 +570,6 @@ const SABOTAGE_TYPES = {
     label: "Lights",
     timerMs: 60000,
     fixRooms: ["electrical"],
-  },
-
-  communications: {
-    label: "Communications",
-    timerMs: 60000,
-    fixRooms: ["communications"],
   },
 
   doors: {
@@ -586,14 +580,8 @@ const SABOTAGE_TYPES = {
 
   gravity: {
     label: "Zero-G Gravity Loss",
-    timerMs: 45000,
-    fixRooms: ["reactor"],
-  },
-
-  comms_jammer: {
-    label: "Comms Jammer",
-    timerMs: 45000,
-    fixRooms: ["communications"],
+    timerMs: 10000,
+    fixRooms: [],
   },
 };
 
@@ -702,7 +690,7 @@ function circleInsidePlayableArea(x, y, radius) {
 // WALKABLE AREA
 // ============================================================
 
-function walkableAt(x, y, radius = 14) {
+function walkableAt(x, y, radius = 14, doorsLocked = false) {
   // The player must remain inside the connected playable map.
   if (!circleInsidePlayableArea(x, y, radius)) {
     return false;
@@ -722,6 +710,22 @@ function walkableAt(x, y, radius = 14) {
     }
   }
 
+  // When Doors sabotage is active, all closed blast doors block movement!
+  if (doorsLocked) {
+    for (const door of DOORS) {
+      if (
+        circleIntersectsRect(
+          x,
+          y,
+          radius,
+          door
+        )
+      ) {
+        return false;
+      }
+    }
+  }
+
   return true;
 }
 
@@ -729,8 +733,8 @@ function walkableAt(x, y, radius = 14) {
 // FIND NEAREST VALID POSITION
 // ============================================================
 
-function clampToWalkable(x, y, radius = 14) {
-  if (walkableAt(x, y, radius)) {
+function clampToWalkable(x, y, radius = 14, doorsLocked = false) {
+  if (walkableAt(x, y, radius, doorsLocked)) {
     return {
       x,
       y,
@@ -795,7 +799,8 @@ function clampToWalkable(x, y, radius = 14) {
         !walkableAt(
           candidate.x,
           candidate.y,
-          radius
+          radius,
+          doorsLocked
         )
       ) {
         continue;
@@ -820,13 +825,14 @@ function clampToWalkable(x, y, radius = 14) {
     return best;
   }
 
-  // Absolute fallback to a known playable spawn.
+  // Absolute fallback to a known playable spawn inside the ship.
   for (const spawn of SPAWN_POINTS) {
     if (
       walkableAt(
         spawn.x,
         spawn.y,
-        radius
+        radius,
+        doorsLocked
       )
     ) {
       return {
@@ -836,32 +842,18 @@ function clampToWalkable(x, y, radius = 14) {
     }
   }
 
-  // Final emergency world-bound clamp.
+  // Safe Cafeteria fallback: never teleport outside spaceship!
   return {
-    x: Math.max(
-      radius,
-      Math.min(
-        WORLD.width - radius,
-        x
-      )
-    ),
-
-    y: Math.max(
-      radius,
-      Math.min(
-        WORLD.height - radius,
-        y
-      )
-    ),
+    x: 950,
+    y: 240,
   };
 }
 
 // ============================================================
 // COLLISION-AWARE MOVEMENT
 //
-// Horizontal and vertical movement are tested separately.
-// This allows players to slide along walls instead of becoming
-// completely stuck during diagonal movement.
+// Full diagonal movement is tested first. If blocked, sliding
+// along walls is tested. If all blocked, player stops firmly.
 // ============================================================
 
 function resolvePlayerMovement(
@@ -869,69 +861,33 @@ function resolvePlayerMovement(
   y,
   nx,
   ny,
-  radius = 14
+  radius = 14,
+  doorsLocked = false
 ) {
-  let resolvedX = x;
-  let resolvedY = y;
-
-  // World boundary protection.
-  nx = Math.max(
-    radius,
-    Math.min(
-      WORLD.width - radius,
-      nx
-    )
-  );
-
-  ny = Math.max(
-    radius,
-    Math.min(
-      WORLD.height - radius,
-      ny
-    )
-  );
-
-  // Horizontal movement.
-  if (
-    walkableAt(
-      nx,
-      y,
-      radius
-    )
-  ) {
-    resolvedX = nx;
+  // If current position is invalid, clamp safely into ship
+  if (!walkableAt(x, y, radius, doorsLocked)) {
+    const safe = clampToWalkable(x, y, radius, doorsLocked);
+    x = safe.x;
+    y = safe.y;
   }
 
-  // Vertical movement.
-  if (
-    walkableAt(
-      resolvedX,
-      ny,
-      radius
-    )
-  ) {
-    resolvedY = ny;
+  // 1. Try direct move
+  if (walkableAt(nx, ny, radius, doorsLocked)) {
+    return { x: nx, y: ny };
   }
 
-  // Final safety check.
-  if (
-    !walkableAt(
-      resolvedX,
-      resolvedY,
-      radius
-    )
-  ) {
-    return clampToWalkable(
-      resolvedX,
-      resolvedY,
-      radius
-    );
+  // 2. Try horizontal slide
+  if (walkableAt(nx, y, radius, doorsLocked)) {
+    return { x: nx, y };
   }
 
-  return {
-    x: resolvedX,
-    y: resolvedY,
-  };
+  // 3. Try vertical slide
+  if (walkableAt(x, ny, radius, doorsLocked)) {
+    return { x, y: ny };
+  }
+
+  // 4. Blocked by wall, obstacle or closed blast door: stay firmly in place!
+  return { x, y };
 }
 
 // ============================================================

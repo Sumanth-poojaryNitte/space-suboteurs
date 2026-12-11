@@ -1,3 +1,5 @@
+import { setDoorsSabotaged } from "../game/MapData.js";
+
 // Holds the latest data received from the server and interpolates remote
 // player positions so movement looks smooth even though updates only
 // arrive ~25 times/sec. The LOCAL player is rendered from its own
@@ -31,6 +33,7 @@ export class NetworkState {
     this.serverTimeOffset = state.serverTime - Date.now();
     this.bodies = state.bodies;
     this.sabotage = state.sabotage;
+    setDoorsSabotaged(!!(state.sabotage && state.sabotage.type === "doors"));
     this.meeting = state.meeting;
     this.taskProgress = state.taskProgress;
 

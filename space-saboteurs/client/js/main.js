@@ -4,7 +4,7 @@ import { HandTracker } from "./gesture/HandTracker.js";
 import { GestureController } from "./gesture/GestureController.js";
 import { Renderer } from "./game/Renderer.js";
 import { Minimap } from "./ui/Minimap.js";
-import { SABOTAGE_ROOMS, TASKS, VENTS, roomAt, resolvePlayerMovement, clampToWalkable, walkableAt } from "./game/MapData.js";
+import { SABOTAGE_ROOMS, TASKS, VENTS, roomAt, resolvePlayerMovement, clampToWalkable, walkableAt, setDoorsSabotaged } from "./game/MapData.js";
 import { TaskAudio } from "./audio/TaskAudio.js";
 import { TaskMinigames } from "./tasks/TaskMinigames.js";
 import { AudioManager } from "./audio/AudioManager.js";
@@ -54,6 +54,7 @@ const GAME_SERVER_URL = getEffectiveGameServerUrl();
 
 const socketClient = new SocketClient(GAME_SERVER_URL);
 const net = new NetworkState();
+window._netStateRef = net;
 
 const canvas = document.getElementById("game-canvas");
 const renderer = new Renderer(canvas);
@@ -74,6 +75,15 @@ const taskMinigames = new TaskMinigames({
   onTaskComplete: (taskId) => {
     Haptics.taskSuccess();
     taskAudio.playSuccess();
+    if (taskId === "oxygen_o2" || taskId === "reactor_meltdown") {
+      const fixRoom = taskId === "oxygen_o2" ? "cafeteria" : "reactor";
+      if (net.isSoloPractice) {
+        repairSoloSabotage(fixRoom);
+      } else {
+        socketClient.request("repair_sabotage", { room: fixRoom });
+      }
+      return;
+    }
     if (net.isSoloPractice) {
       completeSoloTask(taskId);
     } else {
@@ -743,6 +753,9 @@ async function doCreate() {
         "create_room",
         {
           name: pendingRoomName,
+          color: localStorage.getItem("ss_color") || undefined,
+          hat: localStorage.getItem("ss_hat") || "none",
+          torchColor: localStorage.getItem("ss_torch") || "cyan",
         }
       );
 
@@ -783,6 +796,9 @@ async function doJoin() {
         {
           roomId: joinRoomCode,
           name: pendingRoomName,
+          color: localStorage.getItem("ss_color") || undefined,
+          hat: localStorage.getItem("ss_hat") || "none",
+          torchColor: localStorage.getItem("ss_torch") || "cyan",
         }
       );
 
@@ -822,6 +838,9 @@ async function doQuickPlay() {
         "quick_play",
         {
           name: pendingRoomName,
+          color: localStorage.getItem("ss_color") || undefined,
+          hat: localStorage.getItem("ss_hat") || "none",
+          torchColor: localStorage.getItem("ss_torch") || "cyan",
         }
       );
 
@@ -1114,9 +1133,13 @@ function wireSocketEvents() {
   socketClient.on(
     "player_killed",
     (d) => {
-      // Play the kill sound whenever a kill event
-      // is received from the server.
       audioManager.playKillSound();
+
+      const killer = d?.killerId ? net.players.get(d.killerId) : null;
+      const victim = d?.victimId ? net.players.get(d.victimId) : null;
+      if (killer && victim && renderer.triggerKarateKick) {
+        renderer.triggerKarateKick(killer, victim);
+      }
 
       if (d?.victimName) {
         logEvent(
@@ -3177,6 +3200,14 @@ window.addEventListener(
       }
     }
 
+    if (key === "v") {
+      const activeEl = document.activeElement;
+      const isInput = activeEl && (activeEl.tagName === "INPUT" || activeEl.tagName === "TEXTAREA");
+      if (!isInput && taskMinigames && !taskMinigames.isOpen() && window._nearestVent) {
+        handleVentAction();
+      }
+    }
+
     if (e.key === "F3") {
       e.preventDefault();
 
@@ -3314,17 +3345,28 @@ function sendMovementInput() {
     net.me.facingAngle = Math.atan2(y, x);
   }
 
+  const roleStr = String(net.privateState?.role || net.role || "").toUpperCase();
+  const isImposter = roleStr === "IMPOSTER" || roleStr === "SABOTEUR";
+  const isZeroG = !!(net.sabotage && net.sabotage.type === "gravity");
+
   if (net.isSoloPractice) {
     const me = net.me;
     if (me && me.alive) {
       let vx = x;
       let vy = y;
 
-      if (net.sabotage && net.sabotage.type === "gravity") {
-        soloDriftVx = soloDriftVx * 0.94 + vx * 0.08;
-        soloDriftVy = soloDriftVy * 0.94 + vy * 0.08;
-        vx = soloDriftVx;
-        vy = soloDriftVy;
+      if (isZeroG) {
+        if (!isImposter) {
+          // Crewmates lose manual control and float autonomously for 10s
+          const t = Date.now() * 0.0022;
+          vx = Math.cos(t) * 0.72;
+          vy = Math.sin(t * 1.3) * 0.72;
+        } else {
+          soloDriftVx = soloDriftVx * 0.90 + vx * 0.14;
+          soloDriftVy = soloDriftVy * 0.90 + vy * 0.14;
+          vx = soloDriftVx;
+          vy = soloDriftVy;
+        }
       }
 
       const speed = 4.2;
@@ -3347,8 +3389,8 @@ function sendMovementInput() {
   socketClient.emit(
     "player_input",
     {
-      x,
-      y,
+      x: isZeroG && !isImposter ? 0 : x,
+      y: isZeroG && !isImposter ? 0 : y,
     }
   );
 }
@@ -3494,6 +3536,8 @@ function updateInteractPrompt() {
       null;
     window._canRepairSabotage =
       null;
+    window._nearestVent =
+      null;
 
     return;
   }
@@ -3525,6 +3569,16 @@ function updateInteractPrompt() {
     }
   }
 
+  // Check if Imposter or Engineer is near a Vent
+  window._nearestVent = null;
+  const roleStr = String(net.privateState?.role || net.role || "").toLowerCase();
+  if (roleStr === "imposter" || roleStr === "engineer") {
+    const vent = VENTS.find((v) => Math.hypot(v.x - me.renderX, v.y - me.renderY) < 75);
+    if (vent) {
+      window._nearestVent = vent;
+    }
+  }
+
   if (nearest) {
     prompt.style.display =
       "block";
@@ -3545,6 +3599,12 @@ function updateInteractPrompt() {
       "block";
     prompt.textContent =
       `Press USE to repair ${net.sabotage.label || "sabotage"}`;
+  } else if (window._nearestVent) {
+    const targetVent = VENTS.find((v) => v.id === window._nearestVent.targetId);
+    prompt.style.display =
+      "block";
+    prompt.textContent =
+      `Press USE / E / V to Vent → ${targetVent ? targetVent.label : "Next Vent"}`;
   } else {
     prompt.style.display =
       "none";
@@ -3572,6 +3632,18 @@ function updateActionBar() {
   const isScientist =
     role === "SCIENTIST";
 
+  const isZeroGCrew =
+    !!(net.sabotage && net.sabotage.type === "gravity" && !isImposter);
+
+  if (isZeroGCrew && taskMinigames && taskMinigames.isOpen()) {
+    taskMinigames.close();
+  }
+
+  ["btn-use", "btn-report", "btn-meeting", "btn-vitals"].forEach((id) => {
+    const btn = el(id);
+    if (btn) btn.disabled = isZeroGCrew;
+  });
+
   if (el("btn-kill")) {
     el("btn-kill").style.display =
       isImposter
@@ -3593,9 +3665,11 @@ function updateActionBar() {
         : "none";
 
     if (me && (isImposter || isEngineer)) {
-      const nearestVent = VENTS.find(v => Math.hypot(v.x - me.x, v.y - me.y) < 65);
-      el("btn-vent").disabled = !nearestVent;
-      el("btn-vent").textContent = nearestVent ? "VENT" : "VENT (NEARBY)";
+      const px = me.renderX ?? me.x;
+      const py = me.renderY ?? me.y;
+      const nearestVent = VENTS.find(v => Math.hypot(v.x - px, v.y - py) < 95);
+      el("btn-vent").disabled = isZeroGCrew;
+      el("btn-vent").textContent = nearestVent ? "VENT (READY)" : "VENT";
     }
   }
 
@@ -3740,6 +3814,9 @@ function repairSoloSabotage(room) {
   const allFixed = needed.every((r) => sab.fixedRooms.has(r));
   if (allFixed || needed.length <= 1) {
     const sabType = sab.type;
+    if (sabType === "doors") {
+      setDoorsSabotaged(false);
+    }
     net.sabotage = null;
     hideSabotageBanner();
     showToast(`✅ ${sabType.toUpperCase().replace('_', ' ')} SABOTAGE RESOLVED!`);
@@ -3749,6 +3826,14 @@ function repairSoloSabotage(room) {
 
 function handleUseAction() {
   if (window._canRepairSabotage) {
+    if (net.sabotage?.type === "oxygen" && taskMinigames) {
+      taskMinigames.open({ id: "oxygen_o2", label: "O2 Emergency Override" });
+      return;
+    }
+    if (net.sabotage?.type === "reactor" && taskMinigames) {
+      taskMinigames.open({ id: "reactor_meltdown", label: "Reactor Meltdown Stabilizer" });
+      return;
+    }
     if (net.isSoloPractice) {
       repairSoloSabotage(window._canRepairSabotage);
       return;
@@ -3766,6 +3851,9 @@ function handleUseAction() {
     window._nearestInteractable;
 
   if (!nearest) {
+    if (window._nearestVent) {
+      handleVentAction();
+    }
     return;
   }
 
@@ -3822,19 +3910,30 @@ function handleKillAction() {
   }
 
   if (net.isSoloPractice) {
-    target.alive = false;
-    net.bodies.push({
-      id: "body-" + target.id,
-      victimId: target.id,
-      color: target.color,
-      x: target.x,
-      y: target.y,
-    });
+    const me = net.me;
     net.privateState.killCooldownUntil = Date.now() + 15000;
     Haptics.kill();
-    taskAudio.playAlarm();
-    showToast(`🗡️ Eliminated ${target.name}!`);
-    updateActionBar();
+    audioManager.playKillSound();
+
+    const finishSoloKill = () => {
+      target.alive = false;
+      net.bodies.push({
+        id: "body-" + target.id,
+        victimId: target.id,
+        victimName: target.name,
+        color: target.color,
+        x: target.renderX ?? target.x,
+        y: target.renderY ?? target.y,
+      });
+      showToast(`🥋 Karate Kicked ${target.name}!`);
+      updateActionBar();
+    };
+
+    if (me && renderer.triggerKarateKick) {
+      renderer.triggerKarateKick(me, target, finishSoloKill);
+    } else {
+      finishSoloKill();
+    }
     return;
   }
 
@@ -3862,7 +3961,9 @@ function handleMeetingAction() {
 function handleVentAction() {
   const me = net.me;
   if (!me) return;
-  const nearestVent = VENTS.find(v => Math.hypot(v.x - me.x, v.y - me.y) < 65);
+  const px = me.renderX ?? me.x;
+  const py = me.renderY ?? me.y;
+  const nearestVent = VENTS.find(v => Math.hypot(v.x - px, v.y - py) < 95);
   if (!nearestVent) {
     showToast("⚠️ Move closer to a vent grate to crawl inside.");
     return;
@@ -3934,6 +4035,8 @@ if (canvas) {
     const nearest = window._nearestInteractable;
     if (nearest && nearest.type === "task") {
       taskMinigames.open(nearest.task);
+    } else if (window._nearestVent) {
+      handleVentAction();
     }
   });
 }
@@ -3998,6 +4101,16 @@ if (el("btn-wardrobe-close")) {
   };
 }
 
+function syncCosmeticsToServer() {
+  if (!net.isSoloPractice && socketClient.connected && net.roomId) {
+    socketClient.request("set_cosmetics", {
+      color: localStorage.getItem("ss_color") || undefined,
+      hat: localStorage.getItem("ss_hat") || "none",
+      torchColor: localStorage.getItem("ss_torch") || "cyan",
+    });
+  }
+}
+
 document.querySelectorAll(".wardrobe-color-btn").forEach((btn) => {
   btn.onclick = () => {
     const color = btn.dataset.color;
@@ -4005,6 +4118,7 @@ document.querySelectorAll(".wardrobe-color-btn").forEach((btn) => {
     btn.style.borderColor = "#fff";
     localStorage.setItem("ss_color", color);
     if (net.me) net.me.color = color;
+    syncCosmeticsToServer();
     Haptics.tap();
   };
 });
@@ -4016,6 +4130,7 @@ document.querySelectorAll(".wardrobe-hat-btn").forEach((btn) => {
     btn.classList.add("active");
     localStorage.setItem("ss_hat", hat);
     if (net.me) net.me.hat = hat;
+    syncCosmeticsToServer();
     Haptics.tap();
   };
 });
@@ -4027,6 +4142,7 @@ document.querySelectorAll(".wardrobe-torch-btn").forEach((btn) => {
     btn.classList.add("active");
     localStorage.setItem("ss_torch", torch);
     if (net.me) net.me.torchColor = torch;
+    syncCosmeticsToServer();
     Haptics.tap();
   };
 });
@@ -4167,24 +4283,75 @@ function triggerSoloSabotage(sabType) {
   Haptics.alarm();
   taskAudio.playAlarm();
 
+  const timerMap = {
+    oxygen: 60000,
+    reactor: 60000,
+    electrical: 60000,
+    doors: 15000,
+    gravity: 10000,
+  };
+  const labelMap = {
+    oxygen: "OXYGEN",
+    reactor: "REACTOR",
+    electrical: "ELECTRICAL",
+    doors: "DOORS",
+    gravity: "ZERO-G",
+  };
+  const timerMs = timerMap[sabType] || 60000;
+  const label = labelMap[sabType] || sabType.toUpperCase();
+
+  if (sabType === "doors") {
+    setDoorsSabotaged(true);
+  }
+
+  const startedAt = Date.now();
   net.sabotage = {
     type: sabType,
-    startedAt: Date.now(),
-    timerMs: sabType === "gravity" || sabType === "doors" ? 25000 : 40000,
-    remaining: sabType === "gravity" || sabType === "doors" ? 25 : 40,
+    label,
+    startedAt,
+    timerMs,
+    remaining: Math.ceil(timerMs / 1000),
     fixedRooms: new Set(),
   };
 
   showSabotageBanner(net.sabotage);
-  showToast(`⚠️ SABOTAGE TRIGGERED: ${sabType.toUpperCase().replace('_', ' ')}!`);
+  if (sabType === "oxygen") {
+    showToast("🚨 OXYGEN CUT! Complete O2 Override within 60s or Imposters win!");
+  } else if (sabType === "reactor") {
+    showToast("☢️ REACTOR MELTDOWN! Stabilize Reactor within 60s or Imposters win!");
+  } else if (sabType === "doors") {
+    showToast("🚪 BLAST DOORS LOCKED & LIGHTS OUT! Only your room is visible!");
+  } else if (sabType === "gravity") {
+    showToast("🌌 ZERO-G! Crewmates lost control for 10s! Imposter can still kill!");
+  } else {
+    showToast(`⚠️ SABOTAGE TRIGGERED: ${label}!`);
+  }
 
   setTimeout(() => {
-    if (net.sabotage && net.sabotage.type === sabType) {
+    if (net.sabotage && net.sabotage.type === sabType && net.sabotage.startedAt === startedAt) {
+      if (sabType === "doors") {
+        setDoorsSabotaged(false);
+      }
       net.sabotage = null;
       hideSabotageBanner();
-      showToast("Sabotage auto-resolved or expired.");
+
+      if (sabType === "oxygen" || sabType === "reactor") {
+        net.phase = "RESULTS";
+        showResults({
+          winner: "IMPOSTERS",
+          reason: sabType === "oxygen"
+            ? "Oxygen supply depleted! Imposters win!"
+            : "Reactor meltdown! Imposters win!",
+          players: Array.from(net.players.values()).map((p) => ({
+            ...p,
+            role: p.id === net.playerId ? (net.privateState.role || net.role || "CREWMATE") : (p.role || "CREWMATE"),
+          })),
+        });
+      } else {
+        showToast(`✅ ${label} sabotage expired.`);
+      }
     }
-  }, net.sabotage.timerMs);
+  }, timerMs);
 }
 
 
@@ -4294,6 +4461,14 @@ window.addEventListener(
         currentRoom
       )
     ) {
+      if (net.sabotage.type === "oxygen" && taskMinigames) {
+        if (!taskMinigames.isOpen()) taskMinigames.open({ id: "oxygen_o2", label: "O2 Emergency Override" });
+        return;
+      }
+      if (net.sabotage.type === "reactor" && taskMinigames) {
+        if (!taskMinigames.isOpen()) taskMinigames.open({ id: "reactor_meltdown", label: "Reactor Meltdown Stabilizer" });
+        return;
+      }
       if (net.isSoloPractice) {
         repairSoloSabotage(currentRoom);
         return;

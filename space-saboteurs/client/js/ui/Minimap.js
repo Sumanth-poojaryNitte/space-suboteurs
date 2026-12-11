@@ -457,7 +457,9 @@ export class Minimap {
     const ctx = this.ctx;
     if (!ctx) return;
 
-    const p = this.worldToMap(player.x, player.y);
+    const px = Number.isFinite(player.renderX) ? player.renderX : player.x;
+    const py = Number.isFinite(player.renderY) ? player.renderY : player.y;
+    const p = this.worldToMap(px, py);
 
     ctx.save();
     // High-visibility player location beacon on the station layout
@@ -481,10 +483,12 @@ export class Minimap {
 
     if (!ctx) return;
 
+    const px = Number.isFinite(player.renderX) ? player.renderX : player.x;
+    const py = Number.isFinite(player.renderY) ? player.renderY : player.y;
     const p =
       this.worldToMap(
-        player.x,
-        player.y
+        px,
+        py
       );
 
     const dx =

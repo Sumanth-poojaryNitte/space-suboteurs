@@ -109,6 +109,12 @@ export class TaskMinigames {
       case "admin_swipe":
         this._initAdminSwipe();
         break;
+      case "oxygen_o2":
+        this._initOxygenO2();
+        break;
+      case "reactor_meltdown":
+        this._initReactorMeltdown();
+        break;
       default:
         this._initFallbackTask(task);
         break;
@@ -1558,6 +1564,130 @@ export class TaskMinigames {
         handleCardInsert();
       }
     };
+  }
+
+  // 9. AMONG US O2 KEYPAD (Oxygen Sabotage Fix)
+  _initOxygenO2() {
+    const code = String(Math.floor(10000 + Math.random() * 90000));
+    let entered = "";
+    if (this.hintEl) this.hintEl.textContent = "Enter the 5-digit O2 override code from the sticky note and press OK!";
+
+    const container = document.createElement("div");
+    container.style.cssText = "display:flex; flex-direction:column; align-items:center; gap:14px; padding:12px;";
+    container.innerHTML = `
+      <div style="display:flex; align-items:center; gap:16px; width:100%; justify-content:center;">
+        <div style="background:#fef08a; color:#1e293b; padding:12px 16px; border-radius:4px; transform:rotate(-3deg); box-shadow:0 4px 10px rgba(0,0,0,0.4); font-family:monospace; text-align:center;">
+          <div style="font-size:10px; font-weight:800; color:#64748b;">TODAY'S O2 CODE</div>
+          <div style="font-size:24px; font-weight:900; letter-spacing:3px; color:#0f172a;">${code}</div>
+        </div>
+        <div style="background:#0f172a; border:2px solid #38bdf8; border-radius:8px; padding:10px 18px; min-width:145px; text-align:center;">
+          <div style="font-size:10px; color:#38bdf8; letter-spacing:1px;">O2 OVERRIDE</div>
+          <div id="o2-display" style="font-family:monospace; font-size:22px; font-weight:900; letter-spacing:4px; color:#22c55e; min-height:28px;">_____</div>
+        </div>
+      </div>
+      <div id="o2-pad" style="display:grid; grid-template-columns:repeat(3, 62px); gap:8px;">
+        ${[1,2,3,4,5,6,7,8,9,"CLR",0,"OK"].map(k => `
+          <button data-o2key="${k}" style="height:46px; font-size:16px; font-weight:800; border-radius:8px; border:1px solid #334155; background:${k === "OK" ? "#16a34a" : k === "CLR" ? "#dc2626" : "#1e293b"}; color:#fff; cursor:pointer;">${k}</button>
+        `).join("")}
+      </div>
+    `;
+    this.contentEl.appendChild(container);
+    const display = container.querySelector("#o2-display");
+    const renderDisp = () => {
+      display.textContent = entered.padEnd(5, "_");
+    };
+
+    container.querySelectorAll("[data-o2key]").forEach((btn) => {
+      btn.onclick = () => {
+        const k = btn.dataset.o2key;
+        if (k === "CLR") {
+          entered = "";
+          if (this.audio) this.audio.playClick();
+          renderDisp();
+        } else if (k === "OK") {
+          if (entered === code) {
+            this._handleSuccess();
+          } else {
+            entered = "";
+            renderDisp();
+            if (this.audio) this.audio.playError();
+            if (this.hintEl) this.hintEl.textContent = "Wrong O2 code! Check the sticky note and try again.";
+          }
+        } else if (entered.length < 5) {
+          entered += k;
+          if (this.audio) this.audio.playClick();
+          renderDisp();
+        }
+      };
+    });
+  }
+
+  // 10. AMONG US REACTOR HANDPRINT SCANNER (Reactor Sabotage Fix)
+  _initReactorMeltdown() {
+    if (this.hintEl) this.hintEl.textContent = "HOLD the Reactor Hand Scanner pad until stability reaches 100%!";
+    let progress = 0;
+    let holding = false;
+    let timer = null;
+
+    const container = document.createElement("div");
+    container.style.cssText = "display:flex; flex-direction:column; align-items:center; gap:16px; padding:14px;";
+    container.innerHTML = `
+      <div style="width:100%; max-width:260px; background:#0f172a; border:2px solid #ef4444; border-radius:10px; padding:10px;">
+        <div style="display:flex; justify-content:space-between; font-size:12px; font-weight:800; color:#fca5a5; margin-bottom:6px;">
+          <span>REACTOR CORE STABILITY</span>
+          <span id="reactor-pct">0%</span>
+        </div>
+        <div style="width:100%; height:14px; background:#1e293b; border-radius:7px; overflow:hidden;">
+          <div id="reactor-bar" style="width:0%; height:100%; background:linear-gradient(90deg, #ef4444, #22d3ee); transition:width 0.05s linear;"></div>
+        </div>
+      </div>
+      <button id="reactor-hand-btn" style="width:150px; height:150px; border-radius:18px; border:3px solid #38bdf8; background:radial-gradient(circle, rgba(14,165,233,0.35), rgba(15,23,42,0.95)); color:#e0f2fe; font-size:14px; font-weight:900; cursor:pointer; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px; user-select:none;">
+        <span style="font-size:46px;">🖐️</span>
+        <span>HOLD HAND HERE</span>
+      </button>
+    `;
+    this.contentEl.appendChild(container);
+
+    const btn = container.querySelector("#reactor-hand-btn");
+    const pctEl = container.querySelector("#reactor-pct");
+    const barEl = container.querySelector("#reactor-bar");
+
+    const startHold = (e) => {
+      if (e) e.preventDefault();
+      holding = true;
+      btn.style.borderColor = "#22c55e";
+      btn.style.boxShadow = "0 0 24px rgba(34,197,94,0.65)";
+    };
+    const stopHold = () => {
+      holding = false;
+      btn.style.borderColor = "#38bdf8";
+      btn.style.boxShadow = "none";
+    };
+
+    btn.addEventListener("pointerdown", startHold);
+    window.addEventListener("pointerup", stopHold);
+    btn.addEventListener("pointerleave", stopHold);
+
+    timer = setInterval(() => {
+      if (!this.isOpenState) {
+        clearInterval(timer);
+        window.removeEventListener("pointerup", stopHold);
+        return;
+      }
+      if (holding) {
+        progress = Math.min(100, progress + 2.5);
+        if (Math.floor(progress) % 20 === 0 && this.audio) this.audio.playClick();
+      } else {
+        progress = Math.max(0, progress - 1.5);
+      }
+      pctEl.textContent = `${Math.round(progress)}%`;
+      barEl.style.width = `${progress}%`;
+      if (progress >= 100) {
+        clearInterval(timer);
+        window.removeEventListener("pointerup", stopHold);
+        this._handleSuccess();
+      }
+    }, 50);
   }
 
   // Fallback interactive task if any future task is added

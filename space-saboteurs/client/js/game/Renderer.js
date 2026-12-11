@@ -2,6 +2,7 @@ import {
   WORLD,
   ROOMS,
   CORRIDORS,
+  DOORS,
   TASKS,
   VENTS,
   roomAt,
@@ -47,6 +48,11 @@ export class Renderer {
 
     this.stars = [];
     this.spaceDust = [];
+
+    this.activeKillAnimation = null;
+    this.shakeMagnitude = 0;
+    this.shakeDuration = 0;
+    this.shakeStart = 0;
 
     this.createStars();
     this.createSpaceDust();
@@ -334,9 +340,17 @@ export class Renderer {
 
     ctx.save();
 
+    let shakeX = 0;
+    let shakeY = 0;
+    if (this.shakeDuration > 0 && Date.now() - this.shakeStart < this.shakeDuration) {
+      const remaining = 1 - (Date.now() - this.shakeStart) / this.shakeDuration;
+      shakeX = (Math.random() - 0.5) * this.shakeMagnitude * remaining;
+      shakeY = (Math.random() - 0.5) * this.shakeMagnitude * remaining;
+    }
+
     ctx.translate(
-      this.viewW / 2,
-      this.viewH / 2
+      this.viewW / 2 + shakeX,
+      this.viewH / 2 + shakeY
     );
 
     ctx.translate(
@@ -368,19 +382,30 @@ export class Renderer {
 
     this.drawObstacles();
 
-    this.drawVents();
+    this.drawVents(
+      net
+    );
+
+    if (net.sabotage && net.sabotage.type === "oxygen") {
+      this.drawOxygenRepairTerminal(ctx, net);
+    }
 
     this.drawTasks(
       localTasks
     );
 
     this.drawBodies(
-      net.bodies || []
+      net.bodies || [],
+      net
     );
 
     this.drawPlayers(
       net
     );
+
+    if (this.activeKillAnimation) {
+      this.renderKarateKickAnimation(ctx);
+    }
 
     this.drawStationDetails();
 
@@ -2190,213 +2215,567 @@ export class Renderer {
   }
 
   // ============================================================
-  // VENTS
+  // SCREEN SHAKE & KILL ANIMATION CONTROLLERS
   // ============================================================
 
-  drawVents() {
+  screenShake(magnitude = 8, durationMs = 250) {
+    this.shakeMagnitude = magnitude;
+    this.shakeDuration = durationMs;
+    this.shakeStart = Date.now();
+  }
+
+  triggerKarateKick(killer, victim, onDone) {
+    if (!killer || !victim) {
+      if (typeof onDone === "function") onDone();
+      return;
+    }
+    this.activeKillAnimation = {
+      killer,
+      victim,
+      startTime: Date.now(),
+      duration: 900,
+      startX: killer.renderX ?? killer.x,
+      startY: killer.renderY ?? killer.y,
+      targetX: victim.renderX ?? victim.x,
+      targetY: victim.renderY ?? victim.y,
+      onDone,
+    };
+    this.screenShake(14, 280);
+  }
+
+  // ============================================================
+  // VENTS (Prominently visible & interactive for Imposters/Engineers)
+  // ============================================================
+
+  drawVents(net) {
     const ctx = this.ctx;
     const vents = VENTS || [];
+    const me = net?.me;
+    const role = (net?.privateState?.role || net?.role || me?.role || "").toUpperCase();
+    const canVent = role === "IMPOSTER" || role === "SABOTEUR" || role === "ENGINEER" || net?.isSoloPractice;
 
     vents.forEach((v) => {
       ctx.save();
       ctx.translate(v.x, v.y);
 
-      // Floor metal plate cutout
-      ctx.fillStyle = "#0f172a";
+      const dist = me ? Math.hypot(me.renderX - v.x, me.renderY - v.y) : Infinity;
+      const isNearby = canVent && dist <= 75;
+
+      // Outer metallic steel bezel with chamfer
+      ctx.fillStyle = "#1e293b";
       ctx.beginPath();
-      ctx.roundRect(-16, -12, 32, 24, 4);
+      ctx.roundRect(-26, -19, 52, 38, 6);
       ctx.fill();
 
-      // Vent grate border
-      ctx.strokeStyle = "#475569";
-      ctx.lineWidth = 2;
+      // Outer chrome edge
+      ctx.strokeStyle = isNearby ? "#22d3ee" : "#64748b";
+      ctx.lineWidth = isNearby ? 2.5 : 2;
       ctx.stroke();
 
-      // Slats
-      ctx.strokeStyle = "#1e293b";
-      ctx.lineWidth = 2;
-      for (let i = -8; i <= 8; i += 4) {
+      // 4 corner chrome rivets
+      const rivets = [
+        [-21, -14],
+        [21, -14],
+        [-21, 14],
+        [21, 14],
+      ];
+      ctx.fillStyle = isNearby ? "#38bdf8" : "#94a3b8";
+      for (const [rx, ry] of rivets) {
         ctx.beginPath();
-        ctx.moveTo(i, -8);
-        ctx.lineTo(i, 8);
+        ctx.arc(rx, ry, 2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Deep recessed duct pit
+      ctx.fillStyle = "#020617";
+      ctx.beginPath();
+      ctx.roundRect(-20, -13, 40, 26, 4);
+      ctx.fill();
+
+      // Glowing interior ventilation back-glow
+      const pulse = 0.45 + Math.sin(this.visualTime * 4 + v.x * 0.1) * 0.35;
+      const glowGrad = ctx.createRadialGradient(0, 0, 2, 0, 0, 20);
+      glowGrad.addColorStop(0, `rgba(6, 182, 212, ${pulse * 0.9})`);
+      glowGrad.addColorStop(0.7, `rgba(14, 116, 144, ${pulse * 0.5})`);
+      glowGrad.addColorStop(1, "rgba(2, 6, 23, 0)");
+      ctx.fillStyle = glowGrad;
+      ctx.beginPath();
+      ctx.roundRect(-20, -13, 40, 26, 4);
+      ctx.fill();
+
+      // Heavy horizontal metal slats / louvers with highlights & shadows
+      for (let sy = -9; sy <= 9; sy += 4.5) {
+        // Shadow under slat
+        ctx.strokeStyle = "rgba(0, 0, 0, 0.7)";
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(-18, sy + 1);
+        ctx.lineTo(18, sy + 1);
+        ctx.stroke();
+
+        // Metallic slat bar
+        ctx.strokeStyle = "#475569";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(-18, sy);
+        ctx.lineTo(18, sy);
+        ctx.stroke();
+
+        // Specular highlight line
+        ctx.strokeStyle = "#94a3b8";
+        ctx.lineWidth = 0.8;
+        ctx.beginPath();
+        ctx.moveTo(-18, sy - 0.5);
+        ctx.lineTo(18, sy - 0.5);
         ctx.stroke();
       }
 
-      // Neon active LED indicator
-      const pulse = 0.5 + Math.sin(this.visualTime * 3) * 0.3;
-      ctx.fillStyle = `rgba(6, 182, 212, ${pulse})`;
-      ctx.beginPath();
-      ctx.arc(0, 0, 2.5, 0, Math.PI * 2);
-      ctx.fill();
+      // Animated rising exhaust wisps / steam particles
+      const steamTime = this.visualTime * 3 + v.x * 0.05;
+      for (let s = 0; s < 3; s++) {
+        const offset = (steamTime + s * 1.3) % 3;
+        const alpha = Math.max(0, 1 - offset / 3) * 0.45;
+        const sx = Math.sin(steamTime + s * 2) * 8;
+        const sy = -10 - offset * 12;
+        ctx.fillStyle = `rgba(34, 211, 238, ${alpha})`;
+        ctx.beginPath();
+        ctx.arc(sx, sy, 3 + offset * 1.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Holographic marker & interaction prompts for Imposters / Engineers
+      if (canVent) {
+        // Overhead glowing badge
+        ctx.save();
+        ctx.fillStyle = isNearby ? "rgba(6, 182, 212, 0.35)" : "rgba(15, 23, 42, 0.85)";
+        ctx.strokeStyle = isNearby ? "#22d3ee" : "#38bdf8";
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.roundRect(-30, -38, 60, 16, 4);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.font = "bold 9px monospace";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillStyle = isNearby ? "#e0f2fe" : "#38bdf8";
+        ctx.fillText("💨 VENT", 0, -30);
+        ctx.restore();
+
+        // When in close range: draw expanding pulsing ring and action prompt!
+        if (isNearby) {
+          const ringPulse = (Math.sin(this.visualTime * 6) + 1) / 2;
+          ctx.strokeStyle = `rgba(34, 211, 238, ${0.4 + 0.4 * ringPulse})`;
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.arc(0, 0, 36 + ringPulse * 5, 0, Math.PI * 2);
+          ctx.stroke();
+
+          // Action prompt text
+          ctx.font = "bold 10px sans-serif";
+          ctx.textAlign = "center";
+          ctx.fillStyle = "#38bdf8";
+          ctx.shadowColor = "#06b6d4";
+          ctx.shadowBlur = 6;
+          ctx.fillText("PRESS E / TAP", 0, 33);
+          ctx.shadowBlur = 0;
+        }
+      }
 
       ctx.restore();
     });
   }
 
   // ============================================================
-  // DOORS
+  // DOORS (Solid closed blast doors during Doors Sabotage)
   // ============================================================
 
-  drawDoors(
-    sabotage
-  ) {
-    const ctx =
-      this.ctx;
+  drawDoors(sabotage) {
+    const ctx = this.ctx;
+    const isLocked = !!(sabotage && sabotage.type === "doors");
+    const doors = DOORS || [];
 
-    const doors = [
-      {
-        x: 690,
-        y: 205,
-        w: 20,
-        h: 50,
-        vertical: true,
-      },
+    doors.forEach((door) => {
+      ctx.save();
 
-      {
-        x: 375,
-        y: 300,
-        w: 45,
-        h: 20,
-        vertical: false,
-      },
+      const isVert = door.orientation === "vertical" || door.h > door.w;
 
-      {
-        x: 350,
-        y: 410,
-        w: 20,
-        h: 45,
-        vertical: true,
-      },
+      if (isLocked) {
+        // Closed blast door
+        ctx.shadowColor = "rgba(239, 68, 68, 0.85)";
+        ctx.shadowBlur = 14;
 
-      {
-        x: 445,
-        y: 500,
-        w: 25,
-        h: 45,
-        vertical: true,
-      },
+        // Heavy reinforced bulkhead outer frame
+        ctx.fillStyle = "#1e293b";
+        ctx.fillRect(door.x - 2, door.y - 2, door.w + 4, door.h + 4);
 
-      {
-        x: 710,
-        y: 500,
-        w: 25,
-        h: 45,
-        vertical: true,
-      },
+        // Solid red/slate blast door leaves
+        ctx.fillStyle = "#7f1d1d";
+        ctx.fillRect(door.x, door.y, door.w, door.h);
 
-      {
-        x: 890,
-        y: 230,
-        w: 25,
-        h: 20,
-        vertical: false,
-      },
-
-      {
-        x: 1470,
-        y: 190,
-        w: 25,
-        h: 45,
-        vertical: true,
-      },
-
-      {
-        x: 1050,
-        y: 525,
-        w: 25,
-        h: 45,
-        vertical: true,
-      },
-
-      {
-        x: 1490,
-        y: 525,
-        w: 25,
-        h: 45,
-        vertical: true,
-      },
-
-      {
-        x: 1310,
-        y: 390,
-        w: 25,
-        h: 45,
-        vertical: true,
-      },
-    ];
-
-    doors.forEach(
-      (door) => {
-        ctx.save();
-
-        const blocked =
-          sabotage &&
-          sabotage.type ===
-            "doors";
-
-        ctx.shadowColor =
-          blocked
-            ? "rgba(255,30,30,0.55)"
-            : "rgba(120,180,255,0.2)";
-
-        ctx.shadowBlur =
-          blocked ? 12 : 4;
-
-        ctx.fillStyle =
-          blocked
-            ? "#dc2626"
-            : "#94a3b8";
-
-        ctx.strokeStyle =
-          blocked
-            ? "#ef4444"
-            : "#cbd5e1";
-
-        ctx.lineWidth = 2;
-
-        ctx.fillRect(
-          door.x,
-          door.y,
-          door.w,
-          door.h
-        );
-
-        ctx.strokeRect(
-          door.x,
-          door.y,
-          door.w,
-          door.h
-        );
-
+        // Heavy red border
+        ctx.strokeStyle = "#ef4444";
+        ctx.lineWidth = 2.5;
+        ctx.strokeRect(door.x, door.y, door.w, door.h);
         ctx.shadowBlur = 0;
 
-        // Door center indicator
-        ctx.fillStyle =
-          blocked
-            ? "#fee2e2"
-            : "#dbeafe";
+        // Diagonal warning hazard stripes across blast doors
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(door.x, door.y, door.w, door.h);
+        ctx.clip();
+        ctx.strokeStyle = "rgba(239, 68, 68, 0.5)";
+        ctx.lineWidth = 4;
+        const span = door.w + door.h;
+        for (let s = -span; s < span * 2; s += 12) {
+          ctx.beginPath();
+          ctx.moveTo(door.x + s, door.y - 4);
+          ctx.lineTo(door.x + s + 18, door.y + door.h + 4);
+          ctx.stroke();
+        }
+        ctx.restore();
 
-        if (
-          door.vertical
-        ) {
-          ctx.fillRect(
-            door.x + door.w / 2 - 2,
-            door.y + 8,
-            4,
-            door.h - 16
-          );
+        // Central hydraulic locking bolt & glowing hazard strobe
+        const cx = door.x + door.w / 2;
+        const cy = door.y + door.h / 2;
+        ctx.fillStyle = "#0f172a";
+        ctx.strokeStyle = "#ef4444";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.roundRect(cx - 8, cy - 8, 16, 16, 3);
+        ctx.fill();
+        ctx.stroke();
+
+        // Pulsing red LED
+        const strobe = (Math.sin(this.visualTime * 9) + 1) / 2;
+        ctx.fillStyle = `rgba(239, 68, 68, ${0.5 + 0.5 * strobe})`;
+        ctx.beginPath();
+        ctx.arc(cx, cy, 3.5, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Floating locked warning text
+        ctx.font = "bold 8px monospace";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillStyle = "#fecaca";
+        ctx.shadowColor = "#ef4444";
+        ctx.shadowBlur = 6;
+        if (isVert) {
+          ctx.save();
+          ctx.translate(cx, cy);
+          ctx.rotate(-Math.PI / 2);
+          ctx.fillText("LOCKED", 0, -door.w / 2 - 8);
+          ctx.restore();
         } else {
-          ctx.fillRect(
-            door.x + 8,
-            door.y + door.h / 2 - 2,
-            door.w - 16,
-            4
-          );
+          ctx.fillText("LOCKED", cx, door.y - 8);
+        }
+        ctx.shadowBlur = 0;
+      } else {
+        // Open retracted doors
+        ctx.fillStyle = "rgba(30, 41, 59, 0.45)";
+        ctx.fillRect(door.x, door.y, door.w, door.h);
+
+        // Retracted jamb panels
+        ctx.fillStyle = "#334155";
+        ctx.strokeStyle = "#475569";
+        ctx.lineWidth = 1;
+        if (isVert) {
+          ctx.fillRect(door.x, door.y, 4, door.h);
+          ctx.strokeRect(door.x, door.y, 4, door.h);
+          ctx.fillRect(door.x + door.w - 4, door.y, 4, door.h);
+          ctx.strokeRect(door.x + door.w - 4, door.y, 4, door.h);
+        } else {
+          ctx.fillRect(door.x, door.y, door.w, 4);
+          ctx.strokeRect(door.x, door.y, door.w, 4);
+          ctx.fillRect(door.x, door.y + door.h - 4, door.w, 4);
+          ctx.strokeRect(door.x, door.y + door.h - 4, door.w, 4);
         }
 
-        ctx.restore();
+        // Green status LED indicators
+        ctx.fillStyle = "#10b981";
+        if (isVert) {
+          ctx.beginPath();
+          ctx.arc(door.x + 2, door.y + 6, 1.5, 0, Math.PI * 2);
+          ctx.arc(door.x + door.w - 2, door.y + 6, 1.5, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          ctx.beginPath();
+          ctx.arc(door.x + 6, door.y + 2, 1.5, 0, Math.PI * 2);
+          ctx.arc(door.x + 6, door.y + door.h - 2, 1.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
       }
-    );
+
+      ctx.restore();
+    });
+  }
+
+  // ============================================================
+  // OXYGEN EMERGENCY TERMINAL IN CAFETERIA
+  // ============================================================
+
+  drawOxygenRepairTerminal(ctx, net) {
+    if (!net || !net.sabotage || net.sabotage.type !== "oxygen") return;
+
+    const ox = 740;
+    const oy = 150;
+    const pulse = (Math.sin(this.visualTime * 8) + 1) / 2;
+
+    ctx.save();
+    ctx.translate(ox, oy);
+
+    // Flashing emergency beacon halo
+    ctx.fillStyle = `rgba(239, 68, 68, ${0.25 + 0.3 * pulse})`;
+    ctx.beginPath();
+    ctx.arc(0, 0, 32 + pulse * 8, 0, Math.PI * 2);
+    ctx.fill();
+
+    // High tech O2 filtration terminal pedestal
+    ctx.fillStyle = "#1e293b";
+    ctx.strokeStyle = "#ef4444";
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.roundRect(-18, -16, 36, 32, 6);
+    ctx.fill();
+    ctx.stroke();
+
+    // O2 Gas cylinder canister
+    ctx.fillStyle = "#0284c7";
+    ctx.beginPath();
+    ctx.roundRect(-10, -11, 20, 22, 4);
+    ctx.fill();
+
+    // Warning text
+    ctx.font = "bold 9px monospace";
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#fee2e2";
+    ctx.shadowColor = "#ef4444";
+    ctx.shadowBlur = 8;
+    ctx.fillText("⚠️ O2 RESTORE", 0, -22);
+    ctx.shadowBlur = 0;
+
+    ctx.restore();
+  }
+
+  // ============================================================
+  // DYNAMIC KARATE KICK KILL ANIMATION SYSTEM
+  // ============================================================
+
+  renderKarateKickAnimation(ctx) {
+    const anim = this.activeKillAnimation;
+    if (!anim) return;
+
+    const now = Date.now();
+    const elapsed = now - anim.startTime;
+    const p = Math.min(1, elapsed / anim.duration);
+
+    const kx = anim.startX + (anim.targetX - anim.startX) * Math.min(1, p * 1.4);
+    const ky = anim.startY + (anim.targetY - anim.startY) * Math.min(1, p * 1.4);
+    const vx = anim.targetX;
+    const vy = anim.targetY;
+    const killerColor = anim.killer.color || "#ef4444";
+    const victimColor = anim.victim.color || "#3b82f6";
+
+    const facingAngle = Math.atan2(vy - anim.startY, vx - anim.startX);
+
+    ctx.save();
+
+    if (p < 0.28) {
+      // PHASE 1: RAPID MARTIAL ARTS DASH & SPEED LINES
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.4)";
+      ctx.lineWidth = 2;
+      for (let i = -1; i <= 1; i++) {
+        const perpX = -Math.sin(facingAngle) * i * 12;
+        const perpY = Math.cos(facingAngle) * i * 12;
+        ctx.beginPath();
+        ctx.moveTo(anim.startX + perpX, anim.startY + perpY);
+        ctx.lineTo(kx + perpX, ky + perpY);
+        ctx.stroke();
+      }
+
+      // Killer running forward
+      ctx.save();
+      ctx.translate(kx, ky);
+      ctx.rotate(facingAngle - Math.PI / 2);
+      ctx.fillStyle = killerColor;
+      ctx.beginPath();
+      ctx.roundRect(-14, -20, 28, 40, 8);
+      ctx.fill();
+      ctx.restore();
+
+      // Victim standing unaware
+      ctx.save();
+      ctx.translate(vx, vy);
+      ctx.fillStyle = victimColor;
+      ctx.beginPath();
+      ctx.roundRect(-14, -20, 28, 40, 8);
+      ctx.fill();
+      ctx.restore();
+
+    } else if (p < 0.65) {
+      // PHASE 2: THE FLYING KARATE KICK & COMIC IMPACT STARBURST
+      const kickProgress = (p - 0.28) / 0.37;
+      const jumpHeight = Math.sin(kickProgress * Math.PI) * 22;
+
+      // Killer in mid-air flying karate kick pose!
+      ctx.save();
+      ctx.translate(vx - Math.cos(facingAngle) * (18 * (1 - kickProgress)), vy - jumpHeight);
+      ctx.rotate(facingAngle);
+
+      // Torso angled
+      ctx.fillStyle = killerColor;
+      ctx.beginPath();
+      ctx.roundRect(-16, -10, 32, 20, 6);
+      ctx.fill();
+
+      // Helmet visor
+      ctx.fillStyle = "#38bdf8";
+      ctx.beginPath();
+      ctx.roundRect(4, -7, 12, 14, 4);
+      ctx.fill();
+
+      // Bent support leg
+      ctx.fillStyle = "#0f172a";
+      ctx.beginPath();
+      ctx.roundRect(-18, 4, 12, 8, 3);
+      ctx.fill();
+
+      // EXTENDED KARATE KICKING LEG!
+      ctx.fillStyle = killerColor;
+      ctx.beginPath();
+      ctx.roundRect(10, -5, 24, 10, 4);
+      ctx.fill();
+
+      // Martial arts kicking foot / boot strike
+      ctx.fillStyle = "#0f172a";
+      ctx.beginPath();
+      ctx.roundRect(28, -6, 10, 12, 3);
+      ctx.fill();
+      ctx.restore();
+
+      // COMIC IMPACT STARBURST: 💥 POW!
+      ctx.save();
+      ctx.translate(vx, vy - 10);
+      const burstScale = 1 + Math.sin(kickProgress * Math.PI) * 0.4;
+      ctx.scale(burstScale, burstScale);
+
+      // Outer yellow/orange comic impact star
+      ctx.fillStyle = "#facc15";
+      ctx.strokeStyle = "#ef4444";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      const spikes = 12;
+      for (let i = 0; i < spikes * 2; i++) {
+        const rad = (Math.PI * 2 * i) / (spikes * 2);
+        const dist = i % 2 === 0 ? 34 : 16;
+        const sx = Math.cos(rad) * dist;
+        const sy = Math.sin(rad) * dist;
+        if (i === 0) ctx.moveTo(sx, sy);
+        else ctx.lineTo(sx, sy);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Inner flash
+      ctx.fillStyle = "#ffffff";
+      ctx.beginPath();
+      ctx.arc(0, 0, 12, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Comic action text: 💥 POW!
+      ctx.font = "900 15px 'Impact', sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = "#dc2626";
+      ctx.shadowColor = "#ffffff";
+      ctx.shadowBlur = 4;
+      ctx.fillText("💥 POW!", 0, 0);
+      ctx.shadowBlur = 0;
+      ctx.restore();
+
+      // Victim reacting to impact: tilted back violently
+      ctx.save();
+      ctx.translate(vx + Math.cos(facingAngle) * (kickProgress * 20), vy - jumpHeight * 0.3);
+      ctx.rotate(facingAngle + (kickProgress * Math.PI) / 3);
+      ctx.fillStyle = victimColor;
+      ctx.beginPath();
+      ctx.roundRect(-14, -20, 28, 40, 8);
+      ctx.fill();
+      ctx.restore();
+
+    } else {
+      // PHASE 3: KNOCKDOWN, COLLAPSE & DEAD BODY TRANSFORMATION
+      const fallProgress = (p - 0.65) / 0.35;
+      const knockDist = 20 + fallProgress * 15;
+      const victimKnockX = vx + Math.cos(facingAngle) * knockDist;
+      const victimKnockY = vy + Math.sin(facingAngle) * knockDist;
+
+      // Killer landing in sweep martial arts stance
+      ctx.save();
+      ctx.translate(vx - Math.cos(facingAngle) * 8, vy);
+      ctx.rotate(facingAngle);
+      ctx.fillStyle = killerColor;
+      ctx.beginPath();
+      ctx.roundRect(-14, -12, 28, 24, 6);
+      ctx.fill();
+      // Visor
+      ctx.fillStyle = "#38bdf8";
+      ctx.beginPath();
+      ctx.roundRect(2, -7, 10, 12, 3);
+      ctx.fill();
+      ctx.restore();
+
+      // Victim collapsing to the floor into the classic Space Saboteurs dead body!
+      ctx.save();
+      ctx.translate(victimKnockX, victimKnockY);
+
+      // Dead body shadow
+      ctx.fillStyle = "rgba(0, 0, 0, 0.4)";
+      ctx.beginPath();
+      ctx.ellipse(0, 4, 18, 9, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Blood pool
+      ctx.fillStyle = "rgba(185, 28, 28, 0.75)";
+      ctx.beginPath();
+      ctx.ellipse(0, 5, 14 * fallProgress, 7 * fallProgress, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Lower astronaut suit half
+      ctx.fillStyle = victimColor;
+      ctx.beginPath();
+      ctx.roundRect(-14, -2, 28, 16, [0, 0, 6, 6]);
+      ctx.fill();
+
+      // Central cartoon bone sticking up from body
+      ctx.fillStyle = "#f8fafc";
+      ctx.strokeStyle = "#cbd5e1";
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.roundRect(-3, -15, 6, 14, 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Bone head
+      ctx.beginPath();
+      ctx.arc(-3, -16, 3, 0, Math.PI * 2);
+      ctx.arc(3, -16, 3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.restore();
+    }
+
+    ctx.restore();
+
+    if (p >= 1) {
+      const callback = anim.onDone;
+      this.activeKillAnimation = null;
+      if (typeof callback === "function") {
+        callback();
+      }
+    }
   }
 
   // ============================================================
@@ -2671,8 +3050,36 @@ export class Renderer {
   // BODIES
   // ============================================================
 
+  isEntityVisible(entityX, entityY, net) {
+    if (!net || !net.sabotage || !net.me) return true;
+    const me = net.me;
+    const roleStr = String(net.privateState?.role || me.role || net.role || "").toUpperCase();
+    const isSaboteur = roleStr === "IMPOSTER" || roleStr === "SABOTEUR";
+    if (isSaboteur) return true;
+
+    const myX = Number.isFinite(me.renderX) ? me.renderX : me.x;
+    const myY = Number.isFinite(me.renderY) ? me.renderY : me.y;
+    if (!Number.isFinite(myX) || !Number.isFinite(myY)) return true;
+
+    if (net.sabotage.type === "electrical") {
+      return Math.hypot(entityX - myX, entityY - myY) <= 145;
+    }
+
+    if (net.sabotage.type === "doors") {
+      const myRoom = roomAt(myX, myY);
+      const targetRoom = roomAt(entityX, entityY);
+      if (myRoom) {
+        return targetRoom === myRoom;
+      }
+      return !targetRoom && Math.hypot(entityX - myX, entityY - myY) <= 155;
+    }
+
+    return true;
+  }
+
   drawBodies(
-    bodies = []
+    bodies = [],
+    net = null
   ) {
     if (
       !Array.isArray(
@@ -2698,6 +3105,10 @@ export class Renderer {
           Number.isFinite(body.y)
             ? body.y
             : 0;
+
+        if (net && !this.isEntityVisible(x, y, net)) {
+          return;
+        }
 
         ctx.save();
 
@@ -2853,6 +3264,14 @@ export class Renderer {
         continue;
       }
 
+      if (player.id !== net.playerId) {
+        const px = Number.isFinite(player.renderX) ? player.renderX : player.x;
+        const py = Number.isFinite(player.renderY) ? player.renderY : player.y;
+        if (!this.isEntityVisible(px, py, net)) {
+          continue;
+        }
+      }
+
       if (
         player.alive ===
         false
@@ -2903,28 +3322,45 @@ export class Renderer {
       return;
     }
 
+    // Suppress drawing victim while Karate Kick animation is active
+    if (this.activeKillAnimation && this.activeKillAnimation.victim?.id === player.id) {
+      return;
+    }
+
     const isLocal =
       player.id ===
       net.playerId;
+
+    const isZeroG = !!(net.sabotage && net.sabotage.type === "gravity");
+    let floatY = 0;
+    let floatRoll = 0;
+    if (isZeroG) {
+      floatY = Math.sin(this.visualTime * 4.5 + x * 0.05) * 11;
+      floatRoll = Math.sin(this.visualTime * 3.2 + y * 0.04) * 0.16;
+    }
 
     ctx.save();
 
     ctx.translate(
       x,
-      y
+      y + floatY
     );
 
-    // Player shadow
+    if (isZeroG) {
+      ctx.rotate(floatRoll);
+    }
+
+    // Player shadow: on the floor (counteracts float offset to stay planted on floor)
     ctx.fillStyle =
-      "rgba(0,0,0,0.40)";
+      isZeroG ? "rgba(0,0,0,0.18)" : "rgba(0,0,0,0.40)";
 
     ctx.beginPath();
 
     ctx.ellipse(
       0,
-      10,
-      18,
-      7,
+      10 - floatY,
+      isZeroG ? 12 : 18,
+      isZeroG ? 4 : 7,
       0,
       0,
       Math.PI * 2
@@ -3151,6 +3587,21 @@ export class Renderer {
         ctx.quadraticCurveTo(15, -30, 10, -34);
         ctx.quadraticCurveTo(5, -28, 5, -20);
         ctx.fill();
+      } else if (hat === "headband") {
+        // Karate / Martial arts headband
+        ctx.fillStyle = "#dc2626";
+        ctx.beginPath();
+        ctx.roundRect(-14, -22, 28, 5, 2);
+        ctx.fill();
+        const wave = Math.sin(this.visualTime * 6) * 4;
+        ctx.strokeStyle = "#dc2626";
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(13, -20);
+        ctx.quadraticCurveTo(20, -22 + wave, 26, -18 + wave * 1.5);
+        ctx.moveTo(13, -19);
+        ctx.quadraticCurveTo(19, -17 + wave, 24, -13 + wave * 1.5);
+        ctx.stroke();
       }
       ctx.restore();
     }
@@ -3420,14 +3871,16 @@ export class Renderer {
     ctx.globalCompositeOperation = "screen";
 
     const isElectricalSabotaged = net.sabotage && net.sabotage.type === "electrical";
-    const isSaboteur = me.role === "IMPOSTER" || me.role === "saboteur" || net.role === "IMPOSTER";
-    const isBlind = isElectricalSabotaged && !isSaboteur;
+    const isDoorsSabotaged = net.sabotage && net.sabotage.type === "doors";
+    const roleStr = String(net.privateState?.role || me.role || net.role || "").toUpperCase();
+    const isSaboteur = roleStr === "IMPOSTER" || roleStr === "SABOTEUR";
+    const isBlind = (isElectricalSabotaged || isDoorsSabotaged) && !isSaboteur;
 
-    const flicker = isBlind ? Math.sin(this.visualTime * 20) * 15 : 0;
-    const torchDist = isBlind ? Math.max(75, 120 + flicker) : 520;
-    const haloRadius = isBlind ? 65 : 160;
-    const clearRadius = isBlind ? 70 : 180;
-    const darkRadius = isBlind ? 190 : 540;
+    const flicker = isBlind ? Math.sin(this.visualTime * 20) * 12 : 0;
+    const torchDist = isBlind ? Math.max(70, 115 + flicker) : 520;
+    const haloRadius = isBlind ? 55 : 160;
+    const clearRadius = isBlind ? 55 : 180;
+    const darkRadius = isBlind ? 145 : 540;
 
     const halfSpread = isBlind ? 0.55 : 0.72; // narrower cone during power blackout
     const startAngle = facingAngle - halfSpread;
@@ -3489,28 +3942,30 @@ export class Renderer {
     ctx.arc(headX, headY, 24, 0, Math.PI * 2);
     ctx.fill();
 
-    // Also render other players' flashlights in screen mode
-    const playersList = net.players instanceof Map ? Array.from(net.players.values()) : (Array.isArray(net.players) ? net.players : []);
-    playersList.forEach((p) => {
-      if (p.id === net.playerId || p.alive === false) return;
-      const px = Number.isFinite(p.renderX) ? p.renderX : p.x;
-      const py = Number.isFinite(p.renderY) ? p.renderY : p.y;
-      if (!Number.isFinite(px) || !Number.isFinite(py)) return;
-      const pScreen = this.worldToScreen(px, py);
-      if (pScreen.x < -200 || pScreen.x > this.viewW + 200 || pScreen.y < -200 || pScreen.y > this.viewH + 200) return;
+    // Also render other players' flashlights in screen mode (hidden during blackout/doors)
+    if (!isBlind) {
+      const playersList = net.players instanceof Map ? Array.from(net.players.values()) : (Array.isArray(net.players) ? net.players : []);
+      playersList.forEach((p) => {
+        if (p.id === net.playerId || p.alive === false) return;
+        const px = Number.isFinite(p.renderX) ? p.renderX : p.x;
+        const py = Number.isFinite(p.renderY) ? p.renderY : p.y;
+        if (!Number.isFinite(px) || !Number.isFinite(py)) return;
+        const pScreen = this.worldToScreen(px, py);
+        if (pScreen.x < -200 || pScreen.x > this.viewW + 200 || pScreen.y < -200 || pScreen.y > this.viewH + 200) return;
 
-      const pFacing = p.facingAngle !== undefined ? p.facingAngle : Math.PI / 2;
-      const pBeam = ctx.createRadialGradient(pScreen.x, pScreen.y - 10, 5, pScreen.x, pScreen.y - 10, 340);
-      pBeam.addColorStop(0, "rgba(220, 245, 255, 0.40)");
-      pBeam.addColorStop(0.4, "rgba(100, 200, 255, 0.18)");
-      pBeam.addColorStop(1, "rgba(0, 0, 0, 0)");
-      ctx.fillStyle = pBeam;
-      ctx.beginPath();
-      ctx.moveTo(pScreen.x, pScreen.y - 10);
-      ctx.arc(pScreen.x, pScreen.y - 10, 340, pFacing - 0.60, pFacing + 0.60);
-      ctx.closePath();
-      ctx.fill();
-    });
+        const pFacing = p.facingAngle !== undefined ? p.facingAngle : Math.PI / 2;
+        const pBeam = ctx.createRadialGradient(pScreen.x, pScreen.y - 10, 5, pScreen.x, pScreen.y - 10, 340);
+        pBeam.addColorStop(0, "rgba(220, 245, 255, 0.40)");
+        pBeam.addColorStop(0.4, "rgba(100, 200, 255, 0.18)");
+        pBeam.addColorStop(1, "rgba(0, 0, 0, 0)");
+        ctx.fillStyle = pBeam;
+        ctx.beginPath();
+        ctx.moveTo(pScreen.x, pScreen.y - 10);
+        ctx.arc(pScreen.x, pScreen.y - 10, 340, pFacing - 0.60, pFacing + 0.60);
+        ctx.closePath();
+        ctx.fill();
+      });
+    }
 
     ctx.restore();
 
@@ -3518,18 +3973,38 @@ export class Renderer {
     // 2. AMONG US FOG-OF-WAR DARKNESS (Smooth vignette centered on player)
     // ==========================================================
     ctx.save();
-    const darkness = ctx.createRadialGradient(
-      playerPos.x, playerPos.y, clearRadius,
-      playerPos.x, playerPos.y, darkRadius
-    );
-    darkness.addColorStop(0, "rgba(0, 0, 0, 0)");          // 100% crystal clear around player & room!
-    darkness.addColorStop(0.35, "rgba(2, 6, 14, 0.20)");   // Gentle shadow transition
-    darkness.addColorStop(0.65, "rgba(2, 6, 14, 0.60)");   // Mid-range shadow
-    darkness.addColorStop(0.85, "rgba(2, 6, 14, 0.85)");   // Distant corridors fade into dark
-    darkness.addColorStop(1, "rgba(2, 6, 14, 0.95)");      // Unseen rooms completely concealed!
+    if (isDoorsSabotaged && !isSaboteur) {
+      // Doors sabotage: turn off lights everywhere and isolate vision strictly to the current room
+      const myX = Number.isFinite(me.renderX) ? me.renderX : me.x;
+      const myY = Number.isFinite(me.renderY) ? me.renderY : me.y;
+      const myRoomKey = roomAt(myX, myY);
+      const myRoom = myRoomKey ? ROOMS[myRoomKey] : null;
 
-    ctx.fillStyle = darkness;
-    ctx.fillRect(0, 0, this.viewW, this.viewH);
+      ctx.beginPath();
+      ctx.rect(0, 0, this.viewW, this.viewH);
+      if (myRoom) {
+        const tl = this.worldToScreen(myRoom.x, myRoom.y);
+        const br = this.worldToScreen(myRoom.x + myRoom.w, myRoom.y + myRoom.h);
+        ctx.rect(tl.x, tl.y, br.x - tl.x, br.y - tl.y);
+      } else {
+        ctx.arc(playerPos.x, playerPos.y, 130, 0, Math.PI * 2);
+      }
+      ctx.fillStyle = "rgba(2, 5, 14, 0.97)";
+      ctx.fill("evenodd");
+    } else {
+      const darkness = ctx.createRadialGradient(
+        playerPos.x, playerPos.y, clearRadius,
+        playerPos.x, playerPos.y, darkRadius
+      );
+      darkness.addColorStop(0, "rgba(0, 0, 0, 0)");
+      darkness.addColorStop(0.35, isBlind ? "rgba(2, 6, 14, 0.55)" : "rgba(2, 6, 14, 0.20)");
+      darkness.addColorStop(0.65, isBlind ? "rgba(2, 6, 14, 0.88)" : "rgba(2, 6, 14, 0.60)");
+      darkness.addColorStop(0.85, isBlind ? "rgba(2, 6, 14, 0.96)" : "rgba(2, 6, 14, 0.85)");
+      darkness.addColorStop(1, isBlind ? "rgba(2, 6, 14, 0.98)" : "rgba(2, 6, 14, 0.95)");
+
+      ctx.fillStyle = darkness;
+      ctx.fillRect(0, 0, this.viewW, this.viewH);
+    }
     ctx.restore();
   }
 
