@@ -956,7 +956,7 @@ class GameRoom {
 
   // ---------- vents ----------
 
-  requestVent(playerId, ventId) {
+  requestVent(playerId, payload) {
     if (this.phase !== "PLAYING") {
       return { error: "WRONG_PHASE" };
     }
@@ -967,23 +967,42 @@ class GameRoom {
     if (player.role !== "IMPOSTER" && player.role !== "ENGINEER") {
       return { error: "CANNOT_VENT" };
     }
-    const vent = VENTS.find(v => v.id === ventId);
+
+    const action = typeof payload === "object" && payload?.action ? payload.action : "enter";
+    const ventId = typeof payload === "string" ? payload : payload?.ventId;
+
+    if (action === "exit") {
+      player.inVent = null;
+      return { ok: true, inVent: null };
+    }
+
+    if (action === "move") {
+      if (!player.inVent) return { error: "NOT_IN_VENT" };
+      const currentVent = VENTS.find((v) => v.id === player.inVent);
+      const nextVent = VENTS.find((v) => v.id === ventId);
+      if (!nextVent) return { error: "VENT_NOT_FOUND" };
+      if (currentVent && Array.isArray(currentVent.neighbors) && !currentVent.neighbors.includes(nextVent.id)) {
+        return { error: "VENT_NOT_CONNECTED" };
+      }
+      player.inVent = nextVent.id;
+      player.x = nextVent.x;
+      player.y = nextVent.y;
+      return { ok: true, inVent: nextVent.id, targetVent: nextVent };
+    }
+
+    // action === "enter"
+    const vent = VENTS.find((v) => v.id === ventId);
     if (!vent) {
       return { error: "VENT_NOT_FOUND" };
     }
-    const targetVent = VENTS.find(v => v.id === vent.targetId);
-    if (!targetVent) {
-      return { error: "TARGET_VENT_NOT_FOUND" };
-    }
-
     const dist = Math.hypot(player.x - vent.x, player.y - vent.y);
-    if (dist > 90) {
+    if (dist > 95) {
       return { error: "TOO_FAR_FROM_VENT" };
     }
-
-    player.x = targetVent.x;
-    player.y = targetVent.y;
-    return { ok: true, targetVent };
+    player.inVent = vent.id;
+    player.x = vent.x;
+    player.y = vent.y;
+    return { ok: true, inVent: vent.id, targetVent: vent };
   }
 
   // ---------- sabotage ----------
@@ -1314,7 +1333,8 @@ class GameRoom {
         if (
           !p.connected ||
           !p.alive ||
-          !p.role
+          !p.role ||
+          p.inVent
         ) {
           return;
         }
@@ -1325,8 +1345,8 @@ class GameRoom {
         let ix = p.input.x;
         let iy = p.input.y;
 
-        // During Zero-G, non-imposters lose manual control and float autonomously
-        if (isZeroG && p.role !== "IMPOSTER") {
+        // During Zero-G, BOTH crewmates and imposters lose manual control and float autonomously
+        if (isZeroG) {
           const t = now * 0.0022 + pIndex * 1.7;
           ix = Math.cos(t) * 0.72;
           iy = Math.sin(t * 1.3) * 0.72;
@@ -1466,6 +1486,7 @@ class GameRoom {
         x: p.x,
         y: p.y,
         alive: p.alive,
+        inVent: p.inVent || null,
       }));
   }
 
@@ -1499,6 +1520,7 @@ class GameRoom {
         alive: p.alive,
         connected: p.connected,
         ready: p.ready,
+        inVent: p.inVent || null,
 
         taskCount:
           p.tasks.length,

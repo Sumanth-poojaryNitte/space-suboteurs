@@ -76,7 +76,7 @@ const taskMinigames = new TaskMinigames({
     Haptics.taskSuccess();
     taskAudio.playSuccess();
     if (taskId === "oxygen_o2" || taskId === "reactor_meltdown") {
-      const fixRoom = taskId === "oxygen_o2" ? "cafeteria" : "reactor";
+      const fixRoom = taskId === "oxygen_o2" ? "oxygen" : "reactor";
       if (net.isSoloPractice) {
         repairSoloSabotage(fixRoom);
       } else {
@@ -535,6 +535,7 @@ function startSoloPracticeMode() {
   }
 
   net.isSoloPractice = true;
+  net.serverTimeOffset = 0;
   net.roomId = "PRACTICE-SOLO";
   net.playerId = "pilot-01";
   net.role = "crewmate";
@@ -650,9 +651,24 @@ function startSoloPracticeMode() {
 
 function stepSoloBots() {
   const bots = ["bot-1", "bot-2", "bot-3"];
+  const isZeroG = !!(net.sabotage && net.sabotage.type === "gravity");
   bots.forEach((id, idx) => {
     const bot = net.players.get(id);
-    if (!bot) return;
+    if (!bot || !bot.alive) return;
+
+    if (isZeroG) {
+      const t = Date.now() * 0.0022 + idx * 1.9;
+      const targetNx = bot.x + Math.cos(t) * 2.8;
+      const targetNy = bot.y + Math.sin(t * 1.3) * 2.8;
+      const resolved = resolvePlayerMovement(bot.x, bot.y, targetNx, targetNy, 14);
+      bot.x = resolved.x;
+      bot.y = resolved.y;
+      bot.renderX = resolved.x;
+      bot.renderY = resolved.y;
+      bot.targetX = resolved.x;
+      bot.targetY = resolved.y;
+      return;
+    }
 
     if (!botTargets.has(id)) {
       botTargets.set(id, botWaypoints[(idx * 2) % botWaypoints.length]);
@@ -974,6 +990,15 @@ function wireSocketEvents() {
         net.phase;
 
       net.applyFullState(state);
+
+      if (net.sabotage) {
+        const banner = el("sabotage-banner");
+        if (banner && banner.style.display !== "block") {
+          showSabotageBanner(net.sabotage);
+        }
+      } else {
+        hideSabotageBanner();
+      }
 
       renderLobbyIfActive();
 
@@ -3351,22 +3376,15 @@ function sendMovementInput() {
 
   if (net.isSoloPractice) {
     const me = net.me;
-    if (me && me.alive) {
+    if (me && me.alive && !me.inVent) {
       let vx = x;
       let vy = y;
 
       if (isZeroG) {
-        if (!isImposter) {
-          // Crewmates lose manual control and float autonomously for 10s
-          const t = Date.now() * 0.0022;
-          vx = Math.cos(t) * 0.72;
-          vy = Math.sin(t * 1.3) * 0.72;
-        } else {
-          soloDriftVx = soloDriftVx * 0.90 + vx * 0.14;
-          soloDriftVy = soloDriftVy * 0.90 + vy * 0.14;
-          vx = soloDriftVx;
-          vy = soloDriftVy;
-        }
+        // Both crewmates and imposters lose manual control and float in Zero-G
+        const t = Date.now() * 0.0022;
+        vx = Math.cos(t) * 0.72;
+        vy = Math.sin(t * 1.3) * 0.72;
       }
 
       const speed = 4.2;
@@ -3389,8 +3407,8 @@ function sendMovementInput() {
   socketClient.emit(
     "player_input",
     {
-      x: isZeroG && !isImposter ? 0 : x,
-      y: isZeroG && !isImposter ? 0 : y,
+      x: (isZeroG || net.me?.inVent) ? 0 : x,
+      y: (isZeroG || net.me?.inVent) ? 0 : y,
     }
   );
 }
@@ -3632,16 +3650,17 @@ function updateActionBar() {
   const isScientist =
     role === "SCIENTIST";
 
-  const isZeroGCrew =
-    !!(net.sabotage && net.sabotage.type === "gravity" && !isImposter);
+  const isZeroG =
+    !!(net.sabotage && net.sabotage.type === "gravity");
 
-  if (isZeroGCrew && taskMinigames && taskMinigames.isOpen()) {
+  if (isZeroG && taskMinigames && taskMinigames.isOpen()) {
     taskMinigames.close();
   }
 
-  ["btn-use", "btn-report", "btn-meeting", "btn-vitals"].forEach((id) => {
+  // During Zero-G, ALL buttons are disabled for everyone EXCEPT Kill for Imposter
+  ["btn-use", "btn-report", "btn-meeting", "btn-vitals", "btn-sabotage"].forEach((id) => {
     const btn = el(id);
-    if (btn) btn.disabled = isZeroGCrew;
+    if (btn) btn.disabled = isZeroG;
   });
 
   if (el("btn-kill")) {
@@ -3668,8 +3687,12 @@ function updateActionBar() {
       const px = me.renderX ?? me.x;
       const py = me.renderY ?? me.y;
       const nearestVent = VENTS.find(v => Math.hypot(v.x - px, v.y - py) < 95);
-      el("btn-vent").disabled = isZeroGCrew;
-      el("btn-vent").textContent = nearestVent ? "VENT (READY)" : "VENT";
+      el("btn-vent").disabled = isZeroG;
+      if (me.inVent) {
+        el("btn-vent").textContent = "EXIT VENT";
+      } else {
+        el("btn-vent").textContent = nearestVent ? "VENT (READY)" : "VENT";
+      }
     }
   }
 
@@ -3958,9 +3981,101 @@ function handleMeetingAction() {
   );
 }
 
+function renderVentNavBar() {
+  const bar = el("vent-nav-bar");
+  if (!bar) return;
+  const me = net.me;
+  if (!me || !me.inVent || !me.alive) {
+    bar.style.display = "none";
+    bar.innerHTML = "";
+    return;
+  }
+
+  const currentVent = VENTS.find((v) => v.id === me.inVent);
+  if (!currentVent) {
+    bar.style.display = "none";
+    return;
+  }
+
+  const others = VENTS.filter((v) => v.id !== currentVent.id);
+  const pickDir = (filterFn, scoreFn) => {
+    const candidates = others.filter(filterFn);
+    if (candidates.length === 0) return null;
+    candidates.sort((a, b) => scoreFn(a) - scoreFn(b));
+    return candidates[0];
+  };
+
+  const upVent = pickDir((v) => v.y < currentVent.y - 20, (v) => Math.hypot(v.x - currentVent.x, v.y - currentVent.y));
+  const downVent = pickDir((v) => v.y > currentVent.y + 20, (v) => Math.hypot(v.x - currentVent.x, v.y - currentVent.y));
+  const leftVent = pickDir((v) => v.x < currentVent.x - 20, (v) => Math.hypot(v.x - currentVent.x, v.y - currentVent.y));
+  const rightVent = pickDir((v) => v.x > currentVent.x + 20, (v) => Math.hypot(v.x - currentVent.x, v.y - currentVent.y));
+
+  const dirBtn = (arrow, target, posStyle) => {
+    const disabled = !target;
+    const label = target ? `${arrow} ${escapeHtml(target.label)}` : `${arrow} —`;
+    return `<button data-vent-move="${target ? target.id : ""}" ${disabled ? "disabled" : ""} style="pointer-events:auto; position:absolute; ${posStyle} padding:8px 14px; border-radius:999px; border:2px solid ${disabled ? "#334155" : "#22d3ee"}; background:${disabled ? "rgba(15,23,42,0.45)" : "rgba(8,51,68,0.92)"}; color:${disabled ? "#64748b" : "#ecfeff"}; font-weight:800; font-size:13px; cursor:${disabled ? "default" : "pointer"}; white-space:nowrap; box-shadow:0 4px 14px rgba(0,0,0,0.55);">${label}</button>`;
+  };
+
+  bar.style.display = "block";
+  bar.style.width = "300px";
+  bar.style.height = "220px";
+  bar.innerHTML = `
+    ${dirBtn("⬆️", upVent, "top:0; left:50%; transform:translateX(-50%);")}
+    ${dirBtn("⬇️", downVent, "bottom:0; left:50%; transform:translateX(-50%);")}
+    ${dirBtn("⬅️", leftVent, "left:0; top:50%; transform:translateY(-50%);")}
+    ${dirBtn("➡️", rightVent, "right:0; top:50%; transform:translateY(-50%);")}
+    <button id="btn-vent-exit" style="pointer-events:auto; position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); padding:10px 16px; border-radius:999px; border:2px solid #ef4444; background:rgba(185,28,28,0.92); color:#fff; font-weight:900; font-size:12px; cursor:pointer; box-shadow:0 4px 18px rgba(239,68,68,0.5);">EXIT VENT</button>
+  `;
+
+  bar.querySelectorAll("[data-vent-move]").forEach((btn) => {
+    const targetId = btn.dataset.ventMove;
+    if (!targetId) return;
+    btn.onclick = () => {
+      const targetVent = VENTS.find((v) => v.id === targetId);
+      if (!targetVent || !net.me) return;
+      net.me.inVent = targetVent.id;
+      net.me.x = targetVent.x;
+      net.me.y = targetVent.y;
+      net.me.renderX = targetVent.x;
+      net.me.renderY = targetVent.y;
+      net.me.targetX = targetVent.x;
+      net.me.targetY = targetVent.y;
+      taskAudio.playVent();
+      Haptics.taskStep();
+      showToast(`💨 Crawled to ${targetVent.label} vent`);
+      if (!net.isSoloPractice) {
+        socketClient.request("vent", { action: "move", ventId: targetVent.id });
+      }
+      renderVentNavBar();
+      updateActionBar();
+    };
+  });
+
+  const exitBtn = bar.querySelector("#btn-vent-exit");
+  if (exitBtn) {
+    exitBtn.onclick = () => handleVentAction();
+  }
+}
+
 function handleVentAction() {
   const me = net.me;
   if (!me) return;
+
+  // If already inside a vent, exit the current vent
+  if (me.inVent) {
+    const currentVent = VENTS.find((v) => v.id === me.inVent);
+    me.inVent = null;
+    taskAudio.playVent();
+    Haptics.tap();
+    showToast(`💨 Exited vent in ${currentVent ? currentVent.label : "room"}!`);
+    if (!net.isSoloPractice) {
+      socketClient.request("vent", { action: "exit" });
+    }
+    renderVentNavBar();
+    updateActionBar();
+    return;
+  }
+
   const px = me.renderX ?? me.x;
   const py = me.renderY ?? me.y;
   const nearestVent = VENTS.find(v => Math.hypot(v.x - px, v.y - py) < 95);
@@ -3968,23 +4083,23 @@ function handleVentAction() {
     showToast("⚠️ Move closer to a vent grate to crawl inside.");
     return;
   }
-  const targetVent = VENTS.find(v => v.id === nearestVent.targetId);
-  if (!targetVent) return;
 
-  me.x = targetVent.x;
-  me.y = targetVent.y;
-  me.renderX = targetVent.x;
-  me.renderY = targetVent.y;
-  me.targetX = targetVent.x;
-  me.targetY = targetVent.y;
+  me.inVent = nearestVent.id;
+  me.x = nearestVent.x;
+  me.y = nearestVent.y;
+  me.renderX = nearestVent.x;
+  me.renderY = nearestVent.y;
+  me.targetX = nearestVent.x;
+  me.targetY = nearestVent.y;
 
   taskAudio.playVent();
   Haptics.taskStep();
-  showToast(`💨 Vented to ${targetVent.label}!`);
+  showToast(`💨 Entered ${nearestVent.label} vent! Choose a room or Exit.`);
 
   if (!net.isSoloPractice) {
-    socketClient.request("vent", { ventId: nearestVent.id });
+    socketClient.request("vent", { action: "enter", ventId: nearestVent.id });
   }
+  renderVentNavBar();
   updateActionBar();
 }
 
@@ -4316,7 +4431,7 @@ function triggerSoloSabotage(sabType) {
 
   showSabotageBanner(net.sabotage);
   if (sabType === "oxygen") {
-    showToast("🚨 OXYGEN CUT! Complete O2 Override within 60s or Imposters win!");
+    showToast("🚨 OXYGEN CUT! Fix O2 in OXYGEN room within 60s or Imposters win!");
   } else if (sabType === "reactor") {
     showToast("☢️ REACTOR MELTDOWN! Stabilize Reactor within 60s or Imposters win!");
   } else if (sabType === "doors") {
@@ -4611,6 +4726,49 @@ function updateHud() {
   updateChecklistHud(localTasks, pDone, pTotal);
 }
 
+
+// =====================================================================
+// TOAST & TASK COUNTER UI
+// =====================================================================
+
+let _toastTimer = null;
+function showToast(msg) {
+  if (!msg) return;
+  logEvent(msg);
+  let toast = document.getElementById("ss-toast");
+  if (!toast) {
+    toast = document.createElement("div");
+    toast.id = "ss-toast";
+    toast.style.cssText =
+      "position:fixed; bottom:112px; left:50%; transform:translateX(-50%); z-index:9999; " +
+      "background:rgba(15,23,42,0.92); color:#f8fafc; border:1px solid rgba(56,189,248,0.65); " +
+      "padding:8px 18px; border-radius:999px; font-weight:700; font-size:13px; " +
+      "box-shadow:0 6px 20px rgba(0,0,0,0.55); pointer-events:none; transition:opacity 0.25s ease;";
+    document.body.appendChild(toast);
+  }
+  toast.textContent = msg;
+  toast.style.opacity = "1";
+  toast.style.display = "block";
+  if (_toastTimer) clearTimeout(_toastTimer);
+  _toastTimer = setTimeout(() => {
+    toast.style.opacity = "0";
+    setTimeout(() => {
+      if (toast.style.opacity === "0") toast.style.display = "none";
+    }, 260);
+  }, 2600);
+}
+
+function updateTaskCounterUI() {
+  if (typeof updateHud === "function") {
+    updateHud();
+  }
+}
+
+function updateRoleDisplay() {
+  if (typeof updateHud === "function") {
+    updateHud();
+  }
+}
 
 // =====================================================================
 // EVENT LOG

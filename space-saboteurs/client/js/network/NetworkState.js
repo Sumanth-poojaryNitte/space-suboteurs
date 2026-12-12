@@ -61,6 +61,9 @@ export class NetworkState {
       p.targetX = m.x;
       p.targetY = m.y;
       p.alive = m.alive;
+      if (m.inVent !== undefined) {
+        p.inVent = m.inVent;
+      }
     });
   }
 

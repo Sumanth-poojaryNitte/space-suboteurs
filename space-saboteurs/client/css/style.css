@@ -822,19 +822,23 @@ h1.title {
 
 #sabotage-banner {
   position: absolute;
-  top: 14px;
+  top: 72px;
   left: 50%;
   transform: translateX(-50%);
-  background: rgba(192, 57, 43, 0.9);
-  padding: 8px 20px;
-  border-radius: 8px;
-  font-weight: 700;
+  background: rgba(185, 28, 28, 0.94);
+  border: 2px solid #fca5a5;
+  color: #fff;
+  padding: 8px 22px;
+  border-radius: 10px;
+  font-weight: 800;
+  font-size: 14px;
+  letter-spacing: 0.6px;
   display: none;
   text-align: center;
-  z-index: 20;
+  z-index: 60;
   box-shadow:
-    0 0 20px rgba(192, 57, 43, 0.4),
-    0 0 40px rgba(192, 57, 43, 0.15);
+    0 0 20px rgba(239, 68, 68, 0.6),
+    0 4px 16px rgba(0, 0, 0, 0.55);
 }
 
 /* =========================================================

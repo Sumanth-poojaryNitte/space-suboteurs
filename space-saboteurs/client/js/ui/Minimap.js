@@ -29,7 +29,7 @@ export class Minimap {
       medbay: "#145a32",
       security: "#154360",
       navigation: "#1b4f72",
-      communications: "#784212",
+      oxygen: "#0e7490",
       storage: "#4d5656",
       admin: "#7b241c",
     };

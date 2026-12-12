@@ -61,12 +61,12 @@ const ROOMS = {
     label: "Navigation",
   },
 
-  communications: {
+  oxygen: {
     x: 1620,
     y: 460,
     w: 300,
     h: 240,
-    label: "Communications",
+    label: "Oxygen",
   },
 
   storage: {
@@ -441,7 +441,7 @@ const DOORS = [
     w: 24,
     h: 32,
     orientation: "vertical",
-    roomA: "communications",
+    roomA: "oxygen",
     roomB: "corridor",
   },
 ];
@@ -520,12 +520,12 @@ const TASK_DEFINITIONS = [
 
   {
     id: "comms_array",
-    room: "communications",
+    room: "oxygen",
     x: 1760,
     y: 560,
     type: "hold",
     duration: 3000,
-    label: "Align Array",
+    label: "Calibrate O2 Filters",
   },
 
   {
@@ -557,7 +557,7 @@ const SABOTAGE_TYPES = {
   oxygen: {
     label: "Oxygen",
     timerMs: 60000,
-    fixRooms: ["cafeteria"],
+    fixRooms: ["oxygen"],
   },
 
   reactor: {
@@ -895,12 +895,15 @@ function resolvePlayerMovement(
 // ============================================================
 
 const VENTS = [
-  { id: "vent-cafeteria", x: 740, y: 120, label: "Cafeteria Vent", targetId: "vent-admin" },
-  { id: "vent-admin", x: 1240, y: 240, label: "Admin Vent", targetId: "vent-cafeteria" },
-  { id: "vent-electrical", x: 200, y: 510, label: "Electrical Vent", targetId: "vent-medbay" },
-  { id: "vent-medbay", x: 490, y: 620, label: "Medbay Vent", targetId: "vent-electrical" },
-  { id: "vent-reactor", x: 100, y: 250, label: "Reactor Vent", targetId: "vent-security" },
-  { id: "vent-security", x: 840, y: 600, label: "Security Vent", targetId: "vent-reactor" },
+  { id: "vent-cafeteria", x: 740, y: 120, room: "cafeteria", label: "Cafeteria", neighbors: ["vent-admin", "vent-reactor", "vent-medbay"], targetId: "vent-admin" },
+  { id: "vent-admin", x: 1240, y: 240, room: "admin", label: "Command", neighbors: ["vent-cafeteria", "vent-navigation", "vent-storage"], targetId: "vent-navigation" },
+  { id: "vent-navigation", x: 1740, y: 240, room: "navigation", label: "Navigation", neighbors: ["vent-admin", "vent-oxygen"], targetId: "vent-oxygen" },
+  { id: "vent-oxygen", x: 1760, y: 610, room: "oxygen", label: "Oxygen", neighbors: ["vent-storage", "vent-navigation"], targetId: "vent-storage" },
+  { id: "vent-storage", x: 1350, y: 640, room: "storage", label: "Storage", neighbors: ["vent-security", "vent-admin", "vent-oxygen"], targetId: "vent-security" },
+  { id: "vent-security", x: 840, y: 600, room: "security", label: "Security", neighbors: ["vent-medbay", "vent-storage"], targetId: "vent-medbay" },
+  { id: "vent-medbay", x: 490, y: 620, room: "medbay", label: "Medbay", neighbors: ["vent-electrical", "vent-security", "vent-cafeteria"], targetId: "vent-electrical" },
+  { id: "vent-electrical", x: 200, y: 510, room: "electrical", label: "Electrical", neighbors: ["vent-reactor", "vent-medbay"], targetId: "vent-reactor" },
+  { id: "vent-reactor", x: 100, y: 250, room: "reactor", label: "Reactor", neighbors: ["vent-cafeteria", "vent-electrical"], targetId: "vent-cafeteria" },
 ];
 
 module.exports = {

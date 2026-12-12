@@ -1182,7 +1182,7 @@ export class Renderer {
       medbay: "#213b3c",
       security: "#26334a",
       navigation: "#243c50",
-      communications: "#303344",
+      oxygen: "#303344",
       storage: "#34322c",
       admin: "#30394a",
     };
@@ -2261,86 +2261,56 @@ export class Renderer {
       const dist = me ? Math.hypot(me.renderX - v.x, me.renderY - v.y) : Infinity;
       const isNearby = canVent && dist <= 75;
 
-      // Outer metallic steel bezel with chamfer
+      // Compact Among Us style metallic steel bezel
       ctx.fillStyle = "#1e293b";
       ctx.beginPath();
-      ctx.roundRect(-26, -19, 52, 38, 6);
+      ctx.roundRect(-16, -11, 32, 22, 4);
       ctx.fill();
 
       // Outer chrome edge
       ctx.strokeStyle = isNearby ? "#22d3ee" : "#64748b";
-      ctx.lineWidth = isNearby ? 2.5 : 2;
+      ctx.lineWidth = isNearby ? 2 : 1.5;
       ctx.stroke();
 
       // 4 corner chrome rivets
       const rivets = [
-        [-21, -14],
-        [21, -14],
-        [-21, 14],
-        [21, 14],
+        [-12, -8],
+        [12, -8],
+        [-12, 8],
+        [12, 8],
       ];
       ctx.fillStyle = isNearby ? "#38bdf8" : "#94a3b8";
       for (const [rx, ry] of rivets) {
         ctx.beginPath();
-        ctx.arc(rx, ry, 2, 0, Math.PI * 2);
+        ctx.arc(rx, ry, 1.3, 0, Math.PI * 2);
         ctx.fill();
       }
 
       // Deep recessed duct pit
       ctx.fillStyle = "#020617";
       ctx.beginPath();
-      ctx.roundRect(-20, -13, 40, 26, 4);
+      ctx.roundRect(-12, -7, 24, 14, 3);
       ctx.fill();
 
       // Glowing interior ventilation back-glow
       const pulse = 0.45 + Math.sin(this.visualTime * 4 + v.x * 0.1) * 0.35;
-      const glowGrad = ctx.createRadialGradient(0, 0, 2, 0, 0, 20);
-      glowGrad.addColorStop(0, `rgba(6, 182, 212, ${pulse * 0.9})`);
-      glowGrad.addColorStop(0.7, `rgba(14, 116, 144, ${pulse * 0.5})`);
+      const glowGrad = ctx.createRadialGradient(0, 0, 1, 0, 0, 12);
+      glowGrad.addColorStop(0, `rgba(6, 182, 212, ${pulse * 0.85})`);
+      glowGrad.addColorStop(0.7, `rgba(14, 116, 144, ${pulse * 0.4})`);
       glowGrad.addColorStop(1, "rgba(2, 6, 23, 0)");
       ctx.fillStyle = glowGrad;
       ctx.beginPath();
-      ctx.roundRect(-20, -13, 40, 26, 4);
+      ctx.roundRect(-12, -7, 24, 14, 3);
       ctx.fill();
 
-      // Heavy horizontal metal slats / louvers with highlights & shadows
-      for (let sy = -9; sy <= 9; sy += 4.5) {
-        // Shadow under slat
-        ctx.strokeStyle = "rgba(0, 0, 0, 0.7)";
-        ctx.lineWidth = 2.5;
-        ctx.beginPath();
-        ctx.moveTo(-18, sy + 1);
-        ctx.lineTo(18, sy + 1);
-        ctx.stroke();
-
-        // Metallic slat bar
+      // Compact horizontal metal slats
+      for (let sy = -4; sy <= 4; sy += 4) {
         ctx.strokeStyle = "#475569";
-        ctx.lineWidth = 2;
+        ctx.lineWidth = 1.6;
         ctx.beginPath();
-        ctx.moveTo(-18, sy);
-        ctx.lineTo(18, sy);
+        ctx.moveTo(-10, sy);
+        ctx.lineTo(10, sy);
         ctx.stroke();
-
-        // Specular highlight line
-        ctx.strokeStyle = "#94a3b8";
-        ctx.lineWidth = 0.8;
-        ctx.beginPath();
-        ctx.moveTo(-18, sy - 0.5);
-        ctx.lineTo(18, sy - 0.5);
-        ctx.stroke();
-      }
-
-      // Animated rising exhaust wisps / steam particles
-      const steamTime = this.visualTime * 3 + v.x * 0.05;
-      for (let s = 0; s < 3; s++) {
-        const offset = (steamTime + s * 1.3) % 3;
-        const alpha = Math.max(0, 1 - offset / 3) * 0.45;
-        const sx = Math.sin(steamTime + s * 2) * 8;
-        const sy = -10 - offset * 12;
-        ctx.fillStyle = `rgba(34, 211, 238, ${alpha})`;
-        ctx.beginPath();
-        ctx.arc(sx, sy, 3 + offset * 1.5, 0, Math.PI * 2);
-        ctx.fill();
       }
 
       // Holographic marker & interaction prompts for Imposters / Engineers
@@ -2515,22 +2485,24 @@ export class Renderer {
   // ============================================================
 
   drawOxygenRepairTerminal(ctx, net) {
-    if (!net || !net.sabotage || net.sabotage.type !== "oxygen") return;
+    if (!net || !net.sabotage) return;
+    if (net.sabotage.type !== "oxygen" && net.sabotage.type !== "reactor") return;
 
-    const ox = 740;
-    const oy = 150;
+    const isO2 = net.sabotage.type === "oxygen";
+    const ox = isO2 ? 1760 : 180;
+    const oy = isO2 ? 560 : 200;
     const pulse = (Math.sin(this.visualTime * 8) + 1) / 2;
 
     ctx.save();
     ctx.translate(ox, oy);
 
     // Flashing emergency beacon halo
-    ctx.fillStyle = `rgba(239, 68, 68, ${0.25 + 0.3 * pulse})`;
+    ctx.fillStyle = `rgba(239, 68, 68, ${0.28 + 0.35 * pulse})`;
     ctx.beginPath();
-    ctx.arc(0, 0, 32 + pulse * 8, 0, Math.PI * 2);
+    ctx.arc(0, 0, 34 + pulse * 10, 0, Math.PI * 2);
     ctx.fill();
 
-    // High tech O2 filtration terminal pedestal
+    // Terminal pedestal
     ctx.fillStyle = "#1e293b";
     ctx.strokeStyle = "#ef4444";
     ctx.lineWidth = 2.5;
@@ -2539,19 +2511,17 @@ export class Renderer {
     ctx.fill();
     ctx.stroke();
 
-    // O2 Gas cylinder canister
-    ctx.fillStyle = "#0284c7";
+    ctx.fillStyle = isO2 ? "#0284c7" : "#dc2626";
     ctx.beginPath();
     ctx.roundRect(-10, -11, 20, 22, 4);
     ctx.fill();
 
-    // Warning text
     ctx.font = "bold 9px monospace";
     ctx.textAlign = "center";
     ctx.fillStyle = "#fee2e2";
     ctx.shadowColor = "#ef4444";
     ctx.shadowBlur = 8;
-    ctx.fillText("⚠️ O2 RESTORE", 0, -22);
+    ctx.fillText(isO2 ? "⚠️ O2 OVERRIDE" : "☢️ REACTOR FIX", 0, -22);
     ctx.shadowBlur = 0;
 
     ctx.restore();
@@ -3062,7 +3032,7 @@ export class Renderer {
     if (!Number.isFinite(myX) || !Number.isFinite(myY)) return true;
 
     if (net.sabotage.type === "electrical") {
-      return Math.hypot(entityX - myX, entityY - myY) <= 145;
+      return Math.hypot(entityX - myX, entityY - myY) <= 95;
     }
 
     if (net.sabotage.type === "doors") {
@@ -3264,6 +3234,10 @@ export class Renderer {
         continue;
       }
 
+      if (player.inVent && player.id !== net.playerId) {
+        continue;
+      }
+
       if (player.id !== net.playerId) {
         const px = Number.isFinite(player.renderX) ? player.renderX : player.x;
         const py = Number.isFinite(player.renderY) ? player.renderY : player.y;
@@ -3331,15 +3305,34 @@ export class Renderer {
       player.id ===
       net.playerId;
 
+    const myRoleStr = String(net.privateState?.role || net.me?.role || net.role || "").toUpperCase();
+    const myIsSaboteur = myRoleStr === "IMPOSTER" || myRoleStr === "SABOTEUR";
+
+    // Electrical blackout: for non-imposters, only display the name of very near players
+    if (net.sabotage?.type === "electrical" && !isLocal && !myIsSaboteur) {
+      ctx.save();
+      ctx.font = "bold 12px sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillStyle = "#f8fafc";
+      ctx.shadowColor = "rgba(0,0,0,0.9)";
+      ctx.shadowBlur = 4;
+      ctx.fillText(player.name || "Crew", x, y - 24);
+      ctx.restore();
+      return;
+    }
+
     const isZeroG = !!(net.sabotage && net.sabotage.type === "gravity");
     let floatY = 0;
     let floatRoll = 0;
     if (isZeroG) {
       floatY = Math.sin(this.visualTime * 4.5 + x * 0.05) * 11;
-      floatRoll = Math.sin(this.visualTime * 3.2 + y * 0.04) * 0.16;
+      floatRoll = this.visualTime * 2.4 + (x + y) * 0.01;
     }
 
     ctx.save();
+    if (player.inVent && isLocal) {
+      ctx.globalAlpha = 0.45;
+    }
 
     ctx.translate(
       x,
@@ -3915,38 +3908,41 @@ export class Renderer {
       beamGrad.addColorStop(1, "rgba(0, 0, 0, 0)");
     }
 
-    ctx.fillStyle = beamGrad;
-    ctx.beginPath();
-    ctx.moveTo(headX, headY);
-    ctx.arc(headX, headY, torchDist, startAngle, endAngle);
-    ctx.closePath();
-    ctx.fill();
+    // During Electrical blackout, head lamps stop working for crewmates
+    if (!(isElectricalSabotaged && !isSaboteur)) {
+      ctx.fillStyle = beamGrad;
+      ctx.beginPath();
+      ctx.moveTo(headX, headY);
+      ctx.arc(headX, headY, torchDist, startAngle, endAngle);
+      ctx.closePath();
+      ctx.fill();
 
-    // Clear immediate halo around player
-    const halo = ctx.createRadialGradient(playerPos.x, playerPos.y, 0, playerPos.x, playerPos.y, haloRadius);
-    halo.addColorStop(0, isBlind ? "rgba(255, 100, 100, 0.45)" : "rgba(220, 245, 255, 0.35)");
-    halo.addColorStop(0.5, isBlind ? "rgba(239, 68, 68, 0.20)" : "rgba(120, 210, 255, 0.15)");
-    halo.addColorStop(1, "rgba(0, 0, 0, 0)");
-    ctx.fillStyle = halo;
-    ctx.beginPath();
-    ctx.arc(playerPos.x, playerPos.y, haloRadius, 0, Math.PI * 2);
-    ctx.fill();
+      // Clear immediate halo around player
+      const halo = ctx.createRadialGradient(playerPos.x, playerPos.y, 0, playerPos.x, playerPos.y, haloRadius);
+      halo.addColorStop(0, isBlind ? "rgba(255, 100, 100, 0.45)" : "rgba(220, 245, 255, 0.35)");
+      halo.addColorStop(0.5, isBlind ? "rgba(239, 68, 68, 0.20)" : "rgba(120, 210, 255, 0.15)");
+      halo.addColorStop(1, "rgba(0, 0, 0, 0)");
+      ctx.fillStyle = halo;
+      ctx.beginPath();
+      ctx.arc(playerPos.x, playerPos.y, haloRadius, 0, Math.PI * 2);
+      ctx.fill();
 
-    // Headlamp hot lens flare
-    const flareGrad = ctx.createRadialGradient(headX, headY, 1, headX, headY, 24);
-    flareGrad.addColorStop(0, "rgba(255, 255, 255, 0.95)");
-    flareGrad.addColorStop(0.4, "rgba(0, 240, 255, 0.55)");
-    flareGrad.addColorStop(1, "rgba(0, 0, 0, 0)");
-    ctx.fillStyle = flareGrad;
-    ctx.beginPath();
-    ctx.arc(headX, headY, 24, 0, Math.PI * 2);
-    ctx.fill();
+      // Headlamp hot lens flare
+      const flareGrad = ctx.createRadialGradient(headX, headY, 1, headX, headY, 24);
+      flareGrad.addColorStop(0, "rgba(255, 255, 255, 0.95)");
+      flareGrad.addColorStop(0.4, "rgba(0, 240, 255, 0.55)");
+      flareGrad.addColorStop(1, "rgba(0, 0, 0, 0)");
+      ctx.fillStyle = flareGrad;
+      ctx.beginPath();
+      ctx.arc(headX, headY, 24, 0, Math.PI * 2);
+      ctx.fill();
+    }
 
-    // Also render other players' flashlights in screen mode (hidden during blackout/doors)
+    // Also render other players' flashlights in screen mode (hidden during blackout/doors/vented)
     if (!isBlind) {
       const playersList = net.players instanceof Map ? Array.from(net.players.values()) : (Array.isArray(net.players) ? net.players : []);
       playersList.forEach((p) => {
-        if (p.id === net.playerId || p.alive === false) return;
+        if (p.id === net.playerId || p.alive === false || p.inVent) return;
         const px = Number.isFinite(p.renderX) ? p.renderX : p.x;
         const py = Number.isFinite(p.renderY) ? p.renderY : p.y;
         if (!Number.isFinite(px) || !Number.isFinite(py)) return;
@@ -3991,6 +3987,17 @@ export class Renderer {
       }
       ctx.fillStyle = "rgba(2, 5, 14, 0.97)";
       ctx.fill("evenodd");
+    } else if (isElectricalSabotaged && !isSaboteur) {
+      // Electrical sabotage: pitch black screen with only tiny personal visibility
+      const darkness = ctx.createRadialGradient(
+        playerPos.x, playerPos.y, 18,
+        playerPos.x, playerPos.y, 82
+      );
+      darkness.addColorStop(0, "rgba(0, 0, 0, 0.15)");
+      darkness.addColorStop(0.55, "rgba(0, 0, 0, 0.92)");
+      darkness.addColorStop(1, "rgba(0, 0, 0, 0.99)");
+      ctx.fillStyle = darkness;
+      ctx.fillRect(0, 0, this.viewW, this.viewH);
     } else {
       const darkness = ctx.createRadialGradient(
         playerPos.x, playerPos.y, clearRadius,
@@ -4147,6 +4154,60 @@ export class Renderer {
         this.viewH - 10
       );
 
+      ctx.restore();
+    }
+
+    // ----------------------------------------------------------
+    // Oxygen & Reactor Emergency Lights Glow + Direction Arrow
+    // ----------------------------------------------------------
+    if (sabotage.type === "oxygen" || sabotage.type === "reactor") {
+      ctx.save();
+      const pulse = (Math.sin(this.visualTime * 7) + 1) / 2;
+      // Red emergency alarm glow visible to ALL players (including Imposter)
+      ctx.fillStyle = `rgba(220, 38, 38, ${0.06 + pulse * 0.14})`;
+      ctx.fillRect(0, 0, this.viewW, this.viewH);
+
+      ctx.strokeStyle = `rgba(239, 68, 68, ${0.35 + pulse * 0.55})`;
+      ctx.lineWidth = 6;
+      ctx.strokeRect(3, 3, this.viewW - 6, this.viewH - 6);
+
+      // Direction arrow pointing toward Oxygen (1760, 560) or Reactor (180, 200)
+      const me = window._netStateRef?.me;
+      if (me) {
+        const isO2 = sabotage.type === "oxygen";
+        const tx = isO2 ? 1760 : 180;
+        const ty = isO2 ? 560 : 200;
+        const mx = Number.isFinite(me.renderX) ? me.renderX : me.x;
+        const my = Number.isFinite(me.renderY) ? me.renderY : me.y;
+        const dx = tx - mx;
+        const dy = ty - my;
+        const dist = Math.hypot(dx, dy);
+        if (dist > 70) {
+          const angle = Math.atan2(dy, dx);
+          const cx = this.viewW / 2 + Math.cos(angle) * 95;
+          const cy = this.viewH / 2 + Math.sin(angle) * 95;
+          ctx.save();
+          ctx.translate(cx, cy);
+          ctx.rotate(angle);
+          ctx.fillStyle = `rgba(239, 68, 68, ${0.75 + pulse * 0.25})`;
+          ctx.strokeStyle = "#fef08a";
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(18, 0);
+          ctx.lineTo(-10, -11);
+          ctx.lineTo(-5, 0);
+          ctx.lineTo(-10, 11);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
+
+          ctx.font = "bold 11px sans-serif";
+          ctx.textAlign = "center";
+          ctx.fillStyle = "#fef08a";
+          ctx.fillText(isO2 ? "OXYGEN" : "REACTOR", cx, cy + 24);
+        }
+      }
       ctx.restore();
     }
 

@@ -235,12 +235,15 @@ function attachSocketHandlers(io) {
       }
     });
 
-    socket.on("vent", ({ ventId }, ack) => {
+    socket.on("vent", ({ action, ventId }, ack) => {
       if (!actionLimiter(socket.id)) return ack && ack({ error: "RATE_LIMITED" });
       const r = room();
       if (!r || !currentPlayerId) return;
-      const result = r.requestVent(currentPlayerId, ventId);
+      const result = r.requestVent(currentPlayerId, { action, ventId });
       ack && ack(result);
+      if (result.ok) {
+        broadcastState();
+      }
     });
 
     // ---- sabotage ----
