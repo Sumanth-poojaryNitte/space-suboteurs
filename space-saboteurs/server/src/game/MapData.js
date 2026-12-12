@@ -346,104 +346,15 @@ const OBSTACLES = [
 // ------------------------------------------------------------
 
 const DOORS = [
-  {
-    id: "door_reactor",
-    x: 380,
-    y: 214,
-    w: 24,
-    h: 32,
-    orientation: "vertical",
-    roomA: "reactor",
-    roomB: "corridor",
-  },
-
-  {
-    id: "door_cafeteria_w",
-    x: 690,
-    y: 214,
-    w: 24,
-    h: 32,
-    orientation: "vertical",
-    roomA: "cafeteria",
-    roomB: "corridor",
-  },
-
-  {
-    id: "door_cafeteria_e",
-    x: 1168,
-    y: 214,
-    w: 24,
-    h: 32,
-    orientation: "vertical",
-    roomA: "cafeteria",
-    roomB: "corridor",
-  },
-
-  {
-    id: "door_admin",
-    x: 1470,
-    y: 194,
-    w: 24,
-    h: 32,
-    orientation: "vertical",
-    roomA: "admin",
-    roomB: "corridor",
-  },
-
-  {
-    id: "door_nav",
-    x: 1610,
-    y: 194,
-    w: 24,
-    h: 32,
-    orientation: "vertical",
-    roomA: "navigation",
-    roomB: "corridor",
-  },
-
-  {
-    id: "door_medbay",
-    x: 560,
-    y: 448,
-    w: 34,
-    h: 24,
-    orientation: "horizontal",
-    roomA: "medbay",
-    roomB: "corridor",
-  },
-
-  {
-    id: "door_security",
-    x: 900,
-    y: 448,
-    w: 34,
-    h: 24,
-    orientation: "horizontal",
-    roomA: "security",
-    roomB: "corridor",
-  },
-
-  {
-    id: "door_storage",
-    x: 1320,
-    y: 448,
-    w: 24,
-    h: 32,
-    orientation: "vertical",
-    roomA: "storage",
-    roomB: "corridor",
-  },
-
-  {
-    id: "door_comms",
-    x: 1610,
-    y: 540,
-    w: 24,
-    h: 32,
-    orientation: "vertical",
-    roomA: "oxygen",
-    roomB: "corridor",
-  },
+  { id: "door_reactor_cafeteria", x: 685, y: 175, w: 30, h: 110, orientation: "vertical", roomA: "reactor", roomB: "cafeteria" },
+  { id: "door_reactor_electrical", x: 355, y: 335, w: 70, h: 30, orientation: "horizontal", roomA: "reactor", roomB: "electrical" },
+  { id: "door_electrical_medbay", x: 445, y: 475, w: 30, h: 110, orientation: "vertical", roomA: "electrical", roomB: "medbay" },
+  { id: "door_medbay_security", x: 705, y: 475, w: 30, h: 110, orientation: "vertical", roomA: "medbay", roomB: "security" },
+  { id: "door_cafeteria_admin", x: 1165, y: 175, w: 30, h: 110, orientation: "vertical", roomA: "cafeteria", roomB: "admin" },
+  { id: "door_admin_navigation", x: 1465, y: 155, w: 30, h: 110, orientation: "vertical", roomA: "admin", roomB: "navigation" },
+  { id: "door_security_storage", x: 1045, y: 495, w: 30, h: 110, orientation: "vertical", roomA: "security", roomB: "storage" },
+  { id: "door_storage_oxygen", x: 1485, y: 495, w: 30, h: 110, orientation: "vertical", roomA: "storage", roomB: "oxygen" },
+  { id: "door_admin_storage", x: 1315, y: 335, w: 70, h: 30, orientation: "horizontal", roomA: "admin", roomB: "storage" },
 ];
 
 // ------------------------------------------------------------

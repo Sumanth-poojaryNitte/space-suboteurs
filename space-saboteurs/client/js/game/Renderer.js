@@ -3032,10 +3032,7 @@ export class Renderer {
       return Math.hypot(entityX - myX, entityY - myY) <= 95;
     }
 
-    const roleStr = String(net.privateState?.role || me.role || net.role || "").toUpperCase();
-    const isSaboteur = roleStr === "IMPOSTER" || roleStr === "SABOTEUR";
-    if (isSaboteur) return true;
-
+    // Doors room-isolation affects BOTH crewmates and imposters
     if (net.sabotage.type === "doors") {
       const myRoom = roomAt(myX, myY);
       const targetRoom = roomAt(entityX, entityY);
@@ -3866,9 +3863,7 @@ export class Renderer {
 
     const isElectricalSabotaged = !!(net.sabotage && net.sabotage.type === "electrical");
     const isDoorsSabotaged = !!(net.sabotage && net.sabotage.type === "doors");
-    const roleStr = String(net.privateState?.role || me.role || net.role || "").toUpperCase();
-    const isSaboteur = roleStr === "IMPOSTER" || roleStr === "SABOTEUR";
-    const isBlind = isElectricalSabotaged || (isDoorsSabotaged && !isSaboteur);
+    const isBlind = isElectricalSabotaged || isDoorsSabotaged;
 
     const flicker = isBlind ? Math.sin(this.visualTime * 20) * 12 : 0;
     const torchDist = isBlind ? Math.max(70, 115 + flicker) : 520;
@@ -3970,7 +3965,7 @@ export class Renderer {
     // 2. AMONG US FOG-OF-WAR DARKNESS (Smooth vignette centered on player)
     // ==========================================================
     ctx.save();
-    if (isDoorsSabotaged && !isSaboteur) {
+    if (isDoorsSabotaged) {
       // Doors sabotage: turn off lights everywhere and isolate vision strictly to the current room
       const myX = Number.isFinite(me.renderX) ? me.renderX : me.x;
       const myY = Number.isFinite(me.renderY) ? me.renderY : me.y;

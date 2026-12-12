@@ -1312,10 +1312,10 @@ class GameRoom {
       const dt =
         TICK_MS / 1000;
 
-      // Auto-expire non-fatal sabotages (Zero-G 10s, Doors 15s)
+      // Auto-expire non-fatal sabotages (Zero-G 10s, Doors 15s, Electrical Lights 60s)
       if (
         this.sabotage &&
-        (this.sabotage.type === "gravity" || this.sabotage.type === "doors") &&
+        (this.sabotage.type === "gravity" || this.sabotage.type === "doors" || this.sabotage.type === "electrical") &&
         now - this.sabotage.startedAt >= this.sabotage.timerMs
       ) {
         this.sabotage = null;
