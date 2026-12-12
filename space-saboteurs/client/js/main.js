@@ -1264,7 +1264,12 @@ function wireSocketEvents() {
   socketClient.on(
     "sabotage_started",
     (s) => {
+      net.sabotage = s;
+      setDoorsSabotaged(!!(s && s.type === "doors"));
+      Haptics.alarm();
+      taskAudio.playAlarm();
       showSabotageBanner(s);
+      updateActionBar();
     }
   );
 
@@ -1272,6 +1277,8 @@ function wireSocketEvents() {
   socketClient.on(
     "sabotage_updated",
     (s) => {
+      net.sabotage = s;
+      setDoorsSabotaged(!!(s && s.type === "doors"));
       showSabotageBanner(s);
     }
   );
@@ -1280,7 +1287,10 @@ function wireSocketEvents() {
   socketClient.on(
     "sabotage_repaired",
     () => {
+      net.sabotage = null;
+      setDoorsSabotaged(false);
       hideSabotageBanner();
+      updateActionBar();
 
       logEvent(
         "Sabotage repaired."

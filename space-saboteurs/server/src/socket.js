@@ -256,6 +256,7 @@ function attachSocketHandlers(io) {
       ack && ack(result.error ? result : { ok: true });
       if (result.ok) {
         io.to(r.roomId).emit("sabotage_started", r.publicSnapshot().sabotage);
+        broadcastState();
       }
     });
 
@@ -271,6 +272,7 @@ function attachSocketHandlers(io) {
         } else {
           io.to(r.roomId).emit("sabotage_updated", r.publicSnapshot().sabotage);
         }
+        broadcastState();
       }
     });
 

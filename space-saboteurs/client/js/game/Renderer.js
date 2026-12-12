@@ -3023,17 +3023,18 @@ export class Renderer {
   isEntityVisible(entityX, entityY, net) {
     if (!net || !net.sabotage || !net.me) return true;
     const me = net.me;
-    const roleStr = String(net.privateState?.role || me.role || net.role || "").toUpperCase();
-    const isSaboteur = roleStr === "IMPOSTER" || roleStr === "SABOTEUR";
-    if (isSaboteur) return true;
-
     const myX = Number.isFinite(me.renderX) ? me.renderX : me.x;
     const myY = Number.isFinite(me.renderY) ? me.renderY : me.y;
     if (!Number.isFinite(myX) || !Number.isFinite(myY)) return true;
 
+    // Electrical blackout affects BOTH crewmates and imposters
     if (net.sabotage.type === "electrical") {
       return Math.hypot(entityX - myX, entityY - myY) <= 95;
     }
+
+    const roleStr = String(net.privateState?.role || me.role || net.role || "").toUpperCase();
+    const isSaboteur = roleStr === "IMPOSTER" || roleStr === "SABOTEUR";
+    if (isSaboteur) return true;
 
     if (net.sabotage.type === "doors") {
       const myRoom = roomAt(myX, myY);
@@ -3308,8 +3309,8 @@ export class Renderer {
     const myRoleStr = String(net.privateState?.role || net.me?.role || net.role || "").toUpperCase();
     const myIsSaboteur = myRoleStr === "IMPOSTER" || myRoleStr === "SABOTEUR";
 
-    // Electrical blackout: for non-imposters, only display the name of very near players
-    if (net.sabotage?.type === "electrical" && !isLocal && !myIsSaboteur) {
+    // Electrical blackout: for EVERYONE (including Imposter), only display the name of very near players
+    if (net.sabotage?.type === "electrical" && !isLocal) {
       ctx.save();
       ctx.font = "bold 12px sans-serif";
       ctx.textAlign = "center";
@@ -3863,11 +3864,11 @@ export class Renderer {
     ctx.save();
     ctx.globalCompositeOperation = "screen";
 
-    const isElectricalSabotaged = net.sabotage && net.sabotage.type === "electrical";
-    const isDoorsSabotaged = net.sabotage && net.sabotage.type === "doors";
+    const isElectricalSabotaged = !!(net.sabotage && net.sabotage.type === "electrical");
+    const isDoorsSabotaged = !!(net.sabotage && net.sabotage.type === "doors");
     const roleStr = String(net.privateState?.role || me.role || net.role || "").toUpperCase();
     const isSaboteur = roleStr === "IMPOSTER" || roleStr === "SABOTEUR";
-    const isBlind = (isElectricalSabotaged || isDoorsSabotaged) && !isSaboteur;
+    const isBlind = isElectricalSabotaged || (isDoorsSabotaged && !isSaboteur);
 
     const flicker = isBlind ? Math.sin(this.visualTime * 20) * 12 : 0;
     const torchDist = isBlind ? Math.max(70, 115 + flicker) : 520;
@@ -3908,8 +3909,8 @@ export class Renderer {
       beamGrad.addColorStop(1, "rgba(0, 0, 0, 0)");
     }
 
-    // During Electrical blackout, head lamps stop working for crewmates
-    if (!(isElectricalSabotaged && !isSaboteur)) {
+    // During Electrical blackout, head lamps stop working for EVERYONE (including Imposter)
+    if (!isElectricalSabotaged) {
       ctx.fillStyle = beamGrad;
       ctx.beginPath();
       ctx.moveTo(headX, headY);
@@ -3987,7 +3988,7 @@ export class Renderer {
       }
       ctx.fillStyle = "rgba(2, 5, 14, 0.97)";
       ctx.fill("evenodd");
-    } else if (isElectricalSabotaged && !isSaboteur) {
+    } else if (isElectricalSabotaged) {
       // Electrical sabotage: pitch black screen with only tiny personal visibility
       const darkness = ctx.createRadialGradient(
         playerPos.x, playerPos.y, 18,
