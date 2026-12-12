@@ -593,7 +593,7 @@ class GameRoom {
     const crew = [
       ...this.players.values(),
     ].filter(
-      (p) => p.role !== "IMPOSTER" && p.role !== "JESTER"
+      (p) => p.alive && p.role !== "IMPOSTER" && p.role !== "JESTER"
     );
 
     let total = 0;

@@ -185,6 +185,7 @@ function attachSocketHandlers(io) {
       if (result.ok) {
         io.to(r.roomId).emit("player_killed", { killerId: currentPlayerId, victimId: result.victim.id, victimName: result.victim.name });
         io.to(r.roomId).emit("body_created", result.body);
+        io.to(r.roomId).emit("task_updated", { progress: r.taskProgress() });
         sendPrivateState(currentPlayerId);
       }
     });
