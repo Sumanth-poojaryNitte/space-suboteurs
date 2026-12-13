@@ -8,7 +8,7 @@ const REPORT_RANGE = 140;
 const TASK_RANGE = 70;
 const KILL_COOLDOWN_MS = 20000;
 const MAX_PLAYERS = 10;
-const MIN_PLAYERS_TO_START = 4;
+const MIN_PLAYERS_TO_START = Math.max(2, Number(process.env.MIN_PLAYERS_TO_START) || 4);
 
 function clampMovementVector(x, y) {
   let vx = Number(x);

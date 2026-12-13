@@ -1,207 +1,111 @@
 # Space Saboteurs
 
-A real online multiplayer social-deduction game, featuring both **Mobile Touch Controls** (virtual joystick & ergonomic action cluster) and **Webcam Hand Gestures** (MediaPipe Hands). Server-authoritative Node/Express/Socket.IO backend; vanilla JS + Canvas frontend.
+**Space Saboteurs** is an offline-ready social deduction game (inspired by Among Us) built as a **unified React + Vite + Capacitor + Node.js (Express & Socket.IO)** project. It supports:
+- **Offline Solo Practice** with AI bots (no internet or server required)
+- **Offline Local Hotspot / LAN Multiplayer** (no internet, no external CDNs)
+- **Android Play Store Packaging** via **Capacitor** (`@capacitor/android`)
+- **Touch Controls, Keyboard Controls, and Offline MediaPipe Hand-Gesture Controls**
 
-Original game — not a copy of any existing title's characters, UI, map, sounds, or branding.
+---
 
-## Control Modes
+## Project Architecture (Unified Single Repo)
 
-Players can select their preferred input method from the Main Menu, the Camera Calibration screen, or the in-game Mission Controls (Pause) menu:
-
-1. **Mobile Touch Controls (Default on mobile devices)**:
-   - Dynamic/Floating Virtual Joystick for left-thumb smooth movement with radial dead zone and cubic speed curve.
-   - Ergonomic Action Cluster for right thumb (`USE`/`REPAIR`, `KILL`, `REPORT`, `SABOTAGE`, `MEETING`).
-   - Zero-latency touch dispatch (eliminates mobile 300ms tap delay and prevents ghost clicks).
-   - Multi-touch isolation: moving and tapping buttons simultaneously works without interference.
-   - In-game Mission Controls (`⏸`) menu to toggle floating joystick, haptics, sound, and switch modes on the fly.
-   - Does **not** require camera permissions or MediaPipe when Touch mode is active.
-
-2. **Hand-Gesture Controls (Webcam)**:
-   - MediaPipe Hands local tracking (100% private in browser).
-   - Interactive camera calibration overlay with hand landmark visualization.
-   - Steer player by drifting open palm relative to neutral zone.
-
-3. **Desktop Keyboard Controls**:
-   - Standard WASD or Arrow Keys for movement.
-   - Space/Enter/Click for actions, E to repair sabotage.
-
-## What's real here vs. what's a known v1 limitation
-
-**Real:**
-- Actual Socket.IO rooms with room codes, lobby, ready/start, quick play matchmaking
-- Full mobile touchscreen support (virtual joystick + touch buttons + haptics) alongside preserved hand gestures
-- Server-authoritative movement, collision, tasks, kill, report, meetings, voting, sabotage, win conditions — the server never trusts client-sent positions or outcomes
-- Client-side interpolation for smooth remote-player movement (no teleporting)
-- Real webcam hand-gesture movement via MediaPipe Hands, 100% local — no video ever leaves the browser, only an {x,y} movement vector goes to the server
-- Reconnect tokens + host migration on disconnect
-- Debug panel (F3), connection status indicator, server-time-based timers
-
-**Enhanced Task System & Interactive Minigames:**
-- All 8 station tasks feature unique, interactive, and entertaining sci-fi minigames:
-  1. **Reactor**: Oscilloscope Quantum Wave Resonance Synchronizer
-  2. **Electrical**: High-voltage Cyber-Conduit Wiring & Main Grid Breaker
-  3. **Medbay**: Biometric Hologram Scan & Cytological Bio-Spore Neutralization
-  4. **Security**: 4-Monitor CCTV Surveillance & Satellite Dish Decryption
-  5. **Navigation**: Celestial Waypoint Slingshot & Hyperdrive Throttle
-  6. **Communications**: Quantum Orbital Radar Scope & 360° Antenna Dish Alignment
-  7. **Storage**: Antimatter Plasma Transfer & Pressure Relief Balancing Valve
-  8. **Command / Admin**: Holographic ID Card Reader & 4-Digit Cyber Cipher Keypad
-- **Personal Scorecard**: Live HUD indicator tracking individual progress (e.g., `3/8`).
-- **Among Us-Style General Task Bar**: Top-center team progress bar that animates in real-time as crewmates complete tasks.
-- **Crewmate Win Condition**: Reaching 100% on the General Task Bar triggers immediate victory for all crewmates.
-- Collision is simple AABB room/corridor containment, not per-wall physics.
-- No vents/emergency-only cams — not requested in scope, but the
-  `systems`-style split (kill/report/meeting/sabotage all live as methods
-  on `GameRoom`) makes them straightforward to bolt on.
-
-## Project structure
-
-```
-/client                      static frontend (deploy to Vercel)
-  index.html
-  env.js                     local dev default; regenerated at build time
-  scripts/generate-env.js    build step: bakes NEXT_PUBLIC_GAME_SERVER_URL into env.js
-  js/
-    main.js                  screen flow, socket wiring, render loop, HUD
-    network/SocketClient.js
-    network/NetworkState.js  interpolation + latest server state
-    gesture/HandTracker.js   MediaPipe wrapper (local-only)
-    gesture/GestureController.js
-    gesture/GestureSmoothing.js
-    game/MapData.js          render-only copy of the map layout
-    game/Renderer.js         canvas drawing
-    ui/Minimap.js
-
-/server                      persistent Socket.IO backend (deploy to Render/Railway/Fly)
-  src/server.js               express + http + socket.io bootstrap
-  src/socket.js                all socket event handlers + rate limiting
-  src/rooms/RoomManager.js     room creation / quick play matchmaking
-  src/rooms/GameRoom.js        GameState + authoritative game loop + all systems
-  src/game/MapData.js          rooms, corridors, tasks, sabotage types
-  src/validation/InputValidator.js  anti-cheat constants + helpers
+```text
+space-saboteurs/
+├── index.html                  # Vite React entry (no external CDNs)
+├── package.json                # Unified scripts & dependencies (React, Vite, Capacitor, Socket.IO, MediaPipe)
+├── vite.config.js              # Vite bundler config (outputs to dist/)
+├── capacitor.config.json       # Capacitor mobile config (cleartext HTTP enabled for hotspot)
+├── .env.example                # Environment variable template
+├── .gitignore                  # Excludes node_modules/, .env, dist/, build/
+├── public/
+│   ├── asset/                  # Audio & image assets
+│   ├── css/style.css           # Game UI styles
+│   └── mediapipe/              # Bundled offline MediaPipe Hands & Camera Utils WASM/models
+├── src/
+│   ├── main.jsx                # React root mount
+│   ├── App.jsx                 # React wrapper, Host IP input bar, visibilitychange audio pause
+│   ├── gameMarkup.js           # Game UI DOM markup
+│   └── game/                   # Game renderer, physics, map, tasks, audio, gestures, networking
+├── server/
+│   ├── .gitignore              # Excludes server/node_modules/ and .env
+│   ├── package.json            # Server CommonJS config
+│   └── src/
+│       ├── server.js           # HTTP + Socket.IO server (prints hotspot IPv4 URLs & CORS whitelist)
+│       ├── socket.js           # Room, movement, kill, vent, sabotage & voting handlers
+│       ├── game/MapData.js     # Authoritative ship map, rooms, doors, vents & collisions
+│       ├── rooms/GameRoom.js   # Authoritative match state, roles, tasks & sabotages
+│       └── validation/InputValidator.js # Configurable MIN_PLAYERS_TO_START via env
+└── android/                    # Capacitor Android native project
 ```
 
-## Local development
+---
 
-Two terminals.
+## How the Project Works
 
-**Backend:**
-```
-cd server
+1. **Client (React + Vite):**
+   - Renders the Space Saboteurs UI and HTML5 Canvas game engine.
+   - `socket.io-client` and MediaPipe (`@mediapipe/hands`, `@mediapipe/camera_utils`) are bundled locally—**zero external CDN requests** are made.
+   - A **Host IP** bar on the main menu saves the server address (e.g. `192.168.43.1:3001`) to `localStorage` (`ss_server_url`) so phones on the same hotspot can connect without rebuilding the app.
+   - If opened over an insecure `http://<lan-ip>` URL where browsers block webcam access (`!window.isSecureContext`), the app automatically falls back to **Touch Controls** (mobile) or **Keyboard Controls** (desktop).
+   - When the mobile app is minimized (`document.visibilityState === "hidden"`), `AudioManager` pauses looping background music and meeting buzzers automatically.
+
+2. **Server (Node.js + Express + Socket.IO):**
+   - Authoritative game loop (`GameRoom.js`) handles player movement, wall/door collisions, 60s Oxygen/Reactor sabotages, 10s Zero-G, 15s Doors lock, 60s Electrical blackout, alive-only crewmate task progress, venting, and voting.
+   - On startup, `server/src/server.js` inspects `os.networkInterfaces()` and prints your active hotspot/LAN IPv4 address(es) (e.g. `Connect via hotspot / LAN: http://192.168.43.1:3001`).
+
+---
+
+## Running Locally (Development)
+
+### 1. Install Dependencies
+From the project root:
+```bash
 npm install
+```
+
+### 2. Start the Game Server (Terminal 1)
+```bash
+npm run server
+```
+For testing multiplayer with 2 or 3 players on a hotspot:
+```bash
+# PowerShell
+$env:MIN_PLAYERS_TO_START=2; npm run server
+```
+
+### 3. Start the React App (Terminal 2)
+```bash
 npm run dev
 ```
-Server runs at `http://localhost:3001`.
+Open `http://localhost:3000` in your browser.
 
-**Frontend:**
+---
+
+## Playing Offline Over a Mobile Hotspot (No Internet)
+
+1. Turn on a mobile hotspot on one device (or connect all phones to the same local router).
+2. On the host machine, start the server (`npm run server`).
+3. Note the printed LAN URL, e.g. `Connect via hotspot / LAN: http://192.168.43.1:3001`, and ensure **inbound TCP port 3001** is allowed through the host firewall.
+4. On each phone, open the installed Android app (or `http://<host-ip>:3000`), enter `192.168.43.1:3001` in the **Host IP** field at the bottom, and tap **Save**.
+5. Tap **Create Game** on one phone and **Join Game** on the other phones.
+
+---
+
+## Building the Android APK / AAB for Google Play (Capacitor)
+
+```bash
+npm run cap:sync
+npx cap open android
 ```
-cd client
-npm install
-npm run dev
-```
-This writes `env.js` (pointing at `http://localhost:3001` by default) and
-serves the static client at `http://localhost:3000`.
+Then build a signed APK or `.aab` in Android Studio (`Build -> Generate Signed Bundle / APK`).
 
-If you'd rather not use `npx serve`, any static file server works — the
-client has no build step beyond generating `env.js`, e.g.:
-```
-cd client
-node scripts/generate-env.js
-python3 -m http.server 3000
-```
+---
 
-## Mandatory two-browser test
+## Environment Variables (`.env`)
 
-1. Start the backend (`server`, port 3001) and frontend (`client`, port 3000) as above.
-2. Open `http://localhost:3000` in **Browser 1**. Click **CREATE GAME**, enter a name, copy the room code.
-3. Open `http://localhost:3000` in **Browser 2** (or an incognito window). Click **JOIN GAME**, enter the room code and a different name.
-4. Confirm both browsers show both players in the lobby player list.
-5. In Browser 1 (host), click **START GAME**. If Touch Mode or Keyboard Mode was selected, players jump straight into gameplay without camera overhead. If Gesture mode is selected, the calibration screen appears (or click **USE TOUCH CONTROLS** / **USE KEYBOARD INSTEAD** to switch).
-6. Move in Browser 1 (Virtual Joystick, hand gestures, or WASD) — confirm Browser 2 sees that player move smoothly, with no teleporting.
-7. Repeat moving from Browser 2, confirm Browser 1 sees it.
-8. With 4 players minimum required to start a full round (imposters/tasks/etc.), open two more tabs/browsers, join the same room code, and re-test:
-   - task completion (`USE` near a yellow task marker)
-   - kill (imposter only, `KILL` button near a target)
-   - report (`REPORT` / `USE` near a body)
-   - meeting + voting + chat (touch-friendly vote cards and chat)
-   - sabotage (`SABOTAGE` button, imposter only) and repair (walk into required room and press `USE` / `REPAIR` or `E`)
-   - pause menu (`⏸` button) to adjust settings, toggle haptics/sound, or switch control modes on the fly
-   - win/lose screen, **PLAY AGAIN** returning everyone to the lobby
-
-## Manual test checklist
-
-- [ ] `npm install` succeeds in both `server/` and `client/`
-- [ ] backend starts on `PORT` (default 3001)
-- [ ] frontend starts and loads `env.js` pointing at the backend
-- [ ] create room / join room / quick play all work
-- [ ] room code system works, 4-10 players supported
-- [ ] lobby shows all connected players in real time
-- [ ] host can change settings and start the game
-- [ ] mobile touch controls work smoothly (virtual joystick, thumb buttons, pause menu) without camera access
-- [ ] hand gesture calibration works; keyboard fallback works
-- [ ] switching between touch, gesture, and keyboard modes works cleanly
-- [ ] gesture and touch movement are smooth (dead zone + smoothing prevent jitter)
-- [ ] remote players interpolate smoothly, no teleporting
-- [ ] task completion, kill, report, meeting, voting, sabotage, repair, death, and win conditions all synchronize across every connected browser
-- [ ] multitouch works reliably (player can move with joystick while tapping actions)
-- [ ] disconnect/reconnect works without crashing the match
-- [ ] host migration works if the host disconnects
-- [ ] no console errors, no server crashes, no dead buttons
-
-## Production deployment
-
-### 1. Backend — Render / Railway / Fly.io (NOT Vercel serverless)
-
-The Socket.IO server needs a persistent process, which Vercel serverless
-functions do not provide. Deploy `server/` to Render, Railway, or Fly.io.
-
-Example (Render):
-1. New Web Service → point at this repo, root directory `server`.
-2. Build command: `npm install`
-3. Start command: `npm start`
-4. Environment variables:
-   - `PORT` — Render sets this automatically, no action needed
-   - `CLIENT_ORIGIN` — e.g. `https://space-saboteurs.vercel.app` (comma-separate multiple origins if needed, e.g. include `http://localhost:3000` while testing)
-5. Deploy. Note the resulting URL, e.g. `https://space-saboteurs-server.onrender.com`.
-
-### 2. Frontend — Vercel
-
-1. New Project → point at this repo, root directory `client`.
-2. Framework preset: "Other" (static site).
-3. Build command: `npm run build`
-4. Output directory: `.`
-5. Environment variable: `NEXT_PUBLIC_GAME_SERVER_URL` = your backend URL from step 1 (e.g. `https://space-saboteurs-server.onrender.com`).
-6. Deploy.
-
-`scripts/generate-env.js` runs during the Vercel build and bakes
-`NEXT_PUBLIC_GAME_SERVER_URL` into `env.js`, which `index.html` loads
-before `main.js`. No localhost is ever hardcoded into the production
-build.
-
-### 3. Production test
-
-With both deployed:
-- Open the Vercel URL on two different computers/networks.
-- Repeat the two-browser test above end-to-end.
-- Confirm the debug panel (F3) shows `SERVER: ONLINE` and a reasonable ping.
-
-## Exact commands reference
-
-```
-# Backend
-cd server
-npm install
-npm run dev            # local dev, nodemon
-npm start               # production start (what Render/Railway run)
-
-# Frontend
-cd client
-npm install
-npm run dev             # generates env.js, serves on :3000
-npm run build            # what Vercel runs: generates env.js from NEXT_PUBLIC_GAME_SERVER_URL
-```
-
-Configure these where noted above:
-- `NEXT_PUBLIC_GAME_SERVER_URL` → Vercel project → Environment Variables
-- `CLIENT_ORIGIN` → Render/Railway/Fly → Environment Variables
-- `PORT` → set automatically by your hosting platform; defaults to 3001 locally
+Copy `.env.example` to `.env` (never commit `.env` or `node_modules/` to GitHub):
+- `PORT=3001` — Game server port
+- `CLIENT_ORIGIN=http://localhost:3000` — Allowed CORS origins (Capacitor `http://localhost`, `https://localhost`, `capacitor://localhost`, and private LAN ranges `192.168.*`, `10.*`, `172.16-31.*` are whitelisted automatically)
+- `MIN_PLAYERS_TO_START=4` — Minimum players required to start a match (set to `2` or `3` for small hotspot tests)
+- `VITE_GAME_SERVER_URL=http://localhost:3001` — Default server URL compiled into the React app

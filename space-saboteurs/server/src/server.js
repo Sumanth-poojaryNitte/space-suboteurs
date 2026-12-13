@@ -1,4 +1,5 @@
 const http = require("http");
+const os = require("os");
 const express = require("express");
 const { Server } = require("socket.io");
 const attachSocketHandlers = require("./socket");
@@ -7,7 +8,14 @@ const PORT = process.env.PORT || 3001;
 // Comma-separated list of allowed origins, e.g.
 // "http://localhost:3000,https://space-saboteurs.vercel.app"
 const CLIENT_ORIGIN = process.env.CLIENT_ORIGIN || "http://localhost:3000";
-const allowedOrigins = CLIENT_ORIGIN.split(",").map((s) => s.trim()).filter(Boolean);
+const allowedOrigins = [
+  ...CLIENT_ORIGIN.split(",").map((s) => s.trim()).filter(Boolean),
+  "http://localhost",
+  "https://localhost",
+  "http://localhost:3000",
+  "capacitor://localhost",
+  "ionic://localhost",
+];
 
 const app = express();
 app.get("/health", (req, res) => res.json({ ok: true, uptime: process.uptime() }));
@@ -41,7 +49,25 @@ const io = new Server(server, {
 
 attachSocketHandlers(io);
 
-server.listen(PORT, () => {
+server.listen(PORT, "0.0.0.0", () => {
   console.log(`Space Saboteurs game server listening on :${PORT}`);
   console.log(`Allowed client origins: ${allowedOrigins.join(", ")}`);
+
+  const interfaces = os.networkInterfaces();
+  const lanUrls = [];
+  for (const name of Object.keys(interfaces)) {
+    for (const iface of interfaces[name] || []) {
+      if (iface.family === "IPv4" && !iface.internal) {
+        lanUrls.push(`http://${iface.address}:${PORT}`);
+      }
+    }
+  }
+  if (lanUrls.length > 0) {
+    lanUrls.forEach((url) => {
+      console.log(`Connect via hotspot / LAN: ${url}`);
+    });
+  } else {
+    console.log(`No active LAN/hotspot IPv4 interface detected (use http://localhost:${PORT}).`);
+  }
+  console.log(`Note: Ensure inbound TCP traffic on port ${PORT} is allowed through the host firewall.`);
 });

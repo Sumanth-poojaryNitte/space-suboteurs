@@ -1,0 +1,29 @@
+# Dependencies
+node_modules/
+server/node_modules/
+client/node_modules/
+
+# Environment files
+.env
+.env.local
+.env.*.local
+server/.env
+client/.env
+client/env.js
+
+# Build outputs
+dist/
+build/
+.vite/
+
+# Capacitor / Android / iOS build artifacts
+android/app/build/
+android/.gradle/
+android/local.properties
+ios/App/Pods/
+
+# Logs & OS
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db

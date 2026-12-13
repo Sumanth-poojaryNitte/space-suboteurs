@@ -2,6 +2,7 @@
   "name": "space-saboteurs-server",
   "version": "1.0.0",
   "description": "Authoritative Socket.IO game server for Space Saboteurs",
+  "type": "commonjs",
   "main": "src/server.js",
   "scripts": {
     "start": "node src/server.js",

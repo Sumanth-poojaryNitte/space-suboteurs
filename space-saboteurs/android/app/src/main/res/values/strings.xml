@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Space Saboteurs</string>
+    <string name="title_activity_main">Space Saboteurs</string>
+    <string name="package_name">com.spacesaboteurs.game</string>
+    <string name="custom_url_scheme">com.spacesaboteurs.game</string>
+</resources>

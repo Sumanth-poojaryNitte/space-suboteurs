@@ -1,0 +1,12 @@
+{
+  "appId": "com.spacesaboteurs.game",
+  "appName": "Space Saboteurs",
+  "webDir": "dist",
+  "server": {
+    "androidScheme": "http",
+    "cleartext": true
+  },
+  "android": {
+    "allowMixedContent": true
+  }
+}
